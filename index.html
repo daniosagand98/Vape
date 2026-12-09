@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vape</title>
+<meta name="robots" content="noindex, nofollow">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#0f1115; --card:#181b22; --card2:#1f232c; --line:#2a2f3a; --txt:#e8eaf0; --mut:#8b93a5;
+    --acc:#a35cff; --ok:#2fbf71; --bad:#ef5350; --warn:#f5a623; --r:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:720px;margin:0 auto;padding:16px 14px 90px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 18px}
+  h1{font-size:22px;margin:0;letter-spacing:.5px}
+  h1 span{color:var(--acc)}
+  h2{font-size:16px;margin:0 0 12px}
+  h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--acc);margin:18px 0 4px}
+  h3:first-child{margin-top:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+  .mut{color:var(--mut);font-size:13px}
+  label{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
+  label.chk{display:flex;align-items:center;gap:8px;color:var(--txt);margin-top:14px;font-size:14px}
+  label.chk input{width:auto}
+  input,select,textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font:inherit}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
+  textarea{min-height:70px;resize:vertical}
+  .codein{font-size:26px;letter-spacing:6px;text-align:center;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
+  button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  button.ok{background:var(--ok)} button.bad{background:var(--bad)}
+  button.sm{padding:7px 11px;font-size:13px;border-radius:8px}
+  .full{width:100%}
+  .row{display:flex;gap:10px;align-items:center}
+  .row>*{flex:1}
+  .grow{flex:1}
+  .hide{display:none!important}
+  .err{color:var(--bad);font-size:14px;margin-top:10px}
+  .msg{color:var(--ok);font-size:14px;margin-top:10px}
+  .item{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+  h3+.item,.item:first-child{border-top:0}
+  .item .info{flex:1;min-width:0}
+  .item .name{font-weight:600}
+  .stepper{display:flex;align-items:center;gap:6px}
+  .stepper button{width:36px;height:36px;padding:0;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:20px;line-height:1}
+  .stepper .q{min-width:26px;text-align:center;font-weight:700}
+  .stepper input{width:58px;text-align:center;padding:7px 4px}
+  .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+  .b-pending{color:var(--warn);border-color:#5a4520}
+  .b-approved,.b-operator{color:var(--ok);border-color:#1f5a3a}
+  .b-rejected,.b-blocked{color:var(--bad);border-color:#5a2424}
+  .tabs{display:flex;gap(4px);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px;margin-bottom:14px}
+  .tabs button{flex:1;background:transparent;color:var(--mut);padding:9px 4px;font-size:14px}
+  .tabs button.on{background:var(--card2);color:var(--txt)}
+  .cnt{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;margin-left:4px}
+  .order{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card2)}
+  .order ul{margin:8px 0;padding-left:18px}
+  .order .note{font-style:italic;color:var(--mut);margin:6px 0}
+  .codebox{font-family:ui-monospace,Menlo,monospace;font-size:30px;letter-spacing:6px;text-align:center;padding:14px;border:1px dashed var(--acc);border-radius:12px;margin:12px 0}
+  .ptable .prow{display:grid;grid-template-columns:1fr 1fr 70px auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .ptable .prow:first-child{border-top:0}
+  .ptable input{padding:8px 9px}
+  .ptable .stock{text-align:center}
+  .low{color:var(--warn)}
+  .zero{opacity:.55}
+  .sticky{position:fixed;left:0;right:0;bottom:0;background:rgba(15,17,21,.95);border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom));backdrop-filter:blur(6px)}
+  .sticky .in{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:center}
+  .seg{display:flex;gap:4px;margin-bottom:6px}
+  .seg button{flex:1;background:var(--card2);color:var(--mut);border:1px solid var(--line)}
+  .seg button.on{color:var(--txt);border-color:var(--acc)}
+  .log{font-size:13px;padding:7px 0;border-top:1px solid var(--line);display:flex;gap:10px}
+  .log:first-child{border-top:0}
+  .plus{color:var(--ok);font-weight:700;min-width:38px} .minus{color:var(--bad);font-weight:700;min-width:38px}
+  footer{text-align:center;color:var(--mut);font-size:12px;margin-top:26px}
+  footer a{color:var(--mut)}
+  .demo{background:#2d1f45;color:#d6b8ff;border:1px solid #4a3270;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:14px}
+  .demo a{color:#fff}
+  @media (max-width:520px){ .ptable .prow{grid-template-columns:1fr 1fr 60px;} .ptable .prow .acts{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="demoBar" class="demo hide">Tryb podglądu — przykładowe dane, nic się nie zapisuje. Kod testowy: <b>DEMO12</b> ·
+    <a href="#admin">panel właściciela</a> · <a href="#operator">panel operatora</a> · <a href="#">klient</a></div>
+  <header>
+    <h1 id="title"><span>V</span>ape</h1>
+    <div id="hdrRight"></div>
+  </header>
+
+  <!-- ===== KLIENT: wpisanie kodu ===== -->
+  <section id="vCode" class="hide">
+    <div class="card">
+      <h2>Wpisz kod dostępu</h2>
+      <p class="mut">Kod jest ważny tylko przez określony czas.</p>
+      <input id="codeIn" class="codein" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="••••••">
+      <label class="chk"><input id="age18" type="checkbox"> Mam ukończone 18 lat</label>
+      <div style="height:12px"></div>
+      <button id="codeBtn" class="full">Wejdź</button>
+      <div id="codeErr" class="err"></div>
+    </div>
+  </section>
+
+  <!-- ===== KLIENT: lista ===== -->
+  <section id="vShop" class="hide">
+    <div class="card" style="padding:12px 16px">
+      <div class="row">
+        <div class="grow mut" id="codeInfo"></div>
+        <button class="ghost sm" style="flex:0" id="logoutCode">Wyjdź</button>
+      </div>
+    </div>
+    <div id="myOrders"></div>
+    <div id="shopBlock">
+      <div class="card">
+        <h2>Dostępne</h2>
+        <div id="prodList"></div>
+      </div>
+      <div class="card">
+        <h2>Twoje dane</h2>
+        <label for="cName">Imię lub ksywka *</label>
+        <input id="cName" maxlength="60" autocomplete="nickname">
+        <label for="cMsg">Wiadomość (opcjonalnie)</label>
+        <textarea id="cMsg" maxlength="500"></textarea>
+        <div id="orderErr" class="err"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== LOGOWANIE (właściciel / operator) ===== -->
+  <section id="vLogin" class="hide">
+    <div class="card">
+      <div class="seg" id="authSeg">
+        <button data-m="login" class="on">Zaloguj</button>
+        <button data-m="reg">Załóż konto</button>
+      </div>
+      <div id="loginStep1">
+        <label for="aUser">Login (lub e-mail właściciela)</label>
+        <input id="aUser" autocomplete="username" autocapitalize="none">
+        <label for="aPass">Hasło</label>
+        <input id="aPass" type="password" autocomplete="current-password">
+        <div style="height:14px"></div>
+        <button id="loginBtn" class="full">Zaloguj</button>
+      </div>
+      <div id="loginStep2" class="hide">
+        <p class="mut">Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej.</p>
+        <input id="aTotp" class="codein" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+        <div style="height:14px"></div>
+        <button id="totpBtn" class="full">Potwierdź</button>
+      </div>
+      <div id="regBox" class="hide">
+        <p class="mut">Po założeniu konta właściciel musi nadać Ci uprawnienia operatora.</p>
+        <label for="rUser">Login (3–30 znaków: a–z, 0–9, . _ -)</label>
+        <input id="rUser" autocomplete="username" autocapitalize="none" maxlength="30">
+        <label for="rPass">Hasło (min. 8 znaków)</label>
+        <input id="rPass" type="password" autocomplete="new-password">
+        <label for="rPass2">Powtórz hasło</label>
+        <input id="rPass2" type="password" autocomplete="new-password">
+        <div style="height:14px"></div>
+        <button id="regBtn" class="full">Załóż konto</button>
+      </div>
+      <div id="loginErr" class="err"></div>
+      <div id="loginMsg" class="msg"></div>
+    </div>
+  </section>
+
+  <!-- ===== PANEL WŁAŚCICIELA ===== -->
+  <section id="vAdmin" class="hide">
+    <div class="tabs">
+      <button data-tab="orders" class="on">Zamówienia<span id="pendCnt" class="cnt hide"></span></button>
+      <button data-tab="codes">Kody</button>
+      <button data-tab="stock">Magazyn</button>
+      <button data-tab="accounts">Konta<span id="accCnt" class="cnt hide"></span></button>
+    </div>
+
+    <div id="tOrders">
+      <div class="row" style="margin-bottom:12px">
+        <select id="oFilter">
+          <option value="pending">Do zatwierdzenia</option>
+          <option value="approved">Zatwierdzone</option>
+          <option value="rejected">Odrzucone</option>
+          <option value="">Wszystkie</option>
+        </select>
+        <button class="ghost" style="flex:0" id="oRefresh">Odśwież</button>
+      </div>
+      <div id="orderList"></div>
+    </div>
+
+    <div id="tCodes" class="hide">
+      <div class="card">
+        <h2>Nowy kod</h2>
+        <label for="kLabel">Dla kogo (notatka, widzisz tylko ty)</label>
+        <input id="kLabel" maxlength="60" placeholder="np. Marek">
+        <label for="kTime">Ważny przez</label>
+        <div class="row">
+          <select id="kTime">
+            <option value="1">1 godzinę</option>
+            <option value="3">3 godziny</option>
+            <option value="12">12 godzin</option>
+            <option value="24" selected>24 godziny</option>
+            <option value="72">3 dni</option>
+            <option value="168">7 dni</option>
+            <option value="custom">Własny czas…</option>
+          </select>
+          <input id="kCustom" class="hide" type="number" min="0.1" step="0.5" placeholder="godzin">
+        </div>
+        <label class="chk"><input id="kOnce" type="checkbox" checked> Jednorazowy (wygasa po jednym zamówieniu)</label>
+        <div style="height:14px"></div>
+        <button id="kGen" class="full">Generuj kod</button>
+        <div id="kOut" class="hide">
+          <div class="codebox" id="kCode"></div>
+          <div class="mut" id="kExp" style="text-align:center"></div>
+          <div class="row" style="margin-top:12px">
+            <button class="ghost" id="kCopy">Kopiuj kod</button>
+            <button class="ghost" id="kCopyLink">Kopiuj link z kodem</button>
+          </div>
+        </div>
+        <div id="kErr" class="err"></div>
+      </div>
+      <div class="card">
+        <h2>Ostatnie kody</h2>
+        <div id="codeList"></div>
+      </div>
+    </div>
+
+    <div id="tStock" class="hide">
+      <div class="card">
+        <h2>Dodaj produkt</h2>
+        <div class="row">
+          <div><label for="pName">Model</label><input id="pName" maxlength="100" list="modelList"></div>
+          <div><label for="pFlavor">Smak</label><input id="pFlavor" maxlength="100"></div>
+        </div>
+        <datalist id="modelList"></datalist>
+        <label for="pStock">Ilość na stanie</label>
+        <input id="pStock" type="number" min="0" value="0">
+        <div style="height:14px"></div>
+        <button id="pAdd" class="full">Dodaj</button>
+        <div id="pErr" class="err"></div>
+      </div>
+      <div class="card">
+        <h2>Stan magazynu</h2>
+        <input id="sSearch" placeholder="Szukaj smaku lub modelu…" style="margin-bottom:8px">
+        <p class="mut">„Zarezerw.” = sztuki w zamówieniach czekających na zatwierdzenie. Zmiany zapisuje przycisk ✓.</p>
+        <div id="stockList" class="ptable"></div>
+      </div>
+      <div class="card">
+        <h2>Historia zmian stanu</h2>
+        <div id="logList"></div>
+      </div>
+    </div>
+
+    <div id="tAccounts" class="hide">
+      <div class="card">
+        <h2>Konta operatorów</h2>
+        <p class="mut">Operator może dodawać produkty i zmieniać stany. Nie widzi zamówień ani kodów.</p>
+        <div id="accList"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== PANEL OPERATORA ===== -->
+  <section id="vOper" class="hide">
+    <div class="card">
+      <h2>Dodaj produkt</h2>
+      <div class="row">
+        <div><label for="oName">Model</label><input id="oName" maxlength="100" list="modelList"></div>
+        <div><label for="oFlavor">Smak</label><input id="oFlavor" maxlength="100"></div>
+      </div>
+      <label for="oStock">Ilość</label>
+      <input id="oStock" type="number" min="0" value="0">
+      <div style="height:14px"></div>
+      <button id="oAdd" class="full">Dodaj</button>
+      <div id="oErr" class="err"></div>
+    </div>
+    <div class="card">
+      <h2>Stany</h2>
+      <input id="opSearch" placeholder="Szukaj smaku lub modelu…" style="margin-bottom:8px">
+      <p class="mut">Wpisz ilość w polu i naciśnij − (wydanie) albo + (przyjęcie).</p>
+      <div id="opList"></div>
+    </div>
+  </section>
+
+  <footer id="foot">
+    Vape · wersja 1.0 · 09.12.2026
+    <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
+  </footer>
+</div>
+
+<div id="cartBar" class="sticky hide">
+  <div class="in">
+    <div class="grow"><b id="cartCount">0</b> szt. wybranych</div>
+    <button id="orderBtn" class="ok">Wyślij wybór</button>
+  </div>
+</div>
+
+<script>
+/* ================== KONFIGURACJA ================== */
+const DEMO = false;   // true = podgląd bez bazy (przykładowe dane)
+const SUPABASE_URL = 'https://tpoyenlvzzkhtjkmazao.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_Bw3c4X_DEsGBLRelUu56kA_eEAWaGvN';
+/* ================================================== */
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = d => new Date(d).toLocaleString('pl-PL', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', rejected:'Odrzucone' };
+const ROLE = { pending:'Czeka', operator:'Operator', blocked:'Zablokowany' };
+const views = ['vCode','vShop','vLogin','vAdmin','vOper'];
+function show(v){ views.forEach(x => $(x).classList.toggle('hide', x !== v)); $('cartBar').classList.toggle('hide', v !== 'vShop' || !canOrder); }
+const match = (p, q) => !q || (p.name + ' ' + p.flavor).toLowerCase().includes(q.toLowerCase());
+function groupBy(list, render) {
+  let html = '', last = null;
+  list.forEach(p => { if (p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; } html += render(p); });
+  return html;
+}
+function confirmSafe(m){ try { return confirm(m); } catch(e){ return true; } }
+function alertSafe(m){ try { alert(m); } catch(e){ console.warn(m); } }
+
+let sb = null;
+if (!DEMO) sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'vape-auth' } });
+
+async function rpc(fn, args = {}) {
+  if (DEMO) return demoRpc(fn, args);
+  const { data, error } = await sb.rpc(fn, args);
+  if (error) throw new Error(error.message || 'Błąd połączenia');
+  if (data && typeof data === 'object' && !Array.isArray(data) && data.error) throw new Error(data.error);
+  return data;
+}
+
+/* ================== KLIENT ================== */
+let code = null, canOrder = false, products = [], cart = {};
+
+async function enterCode(c, silent) {
+  $('codeErr').textContent = '';
+  if (!silent && !$('age18').checked) { $('codeErr').textContent = 'Strona jest tylko dla osób pełnoletnich.'; return; }
+  $('codeBtn').disabled = true;
+  try {
+    const r = await rpc('mag_code_login', { p_code: c });
+    code = r.code; canOrder = r.can_order;
+    store.set('vape-code', code);
+    $('codeInfo').innerHTML = `Kod <b>${esc(code)}</b> · ważny do ${fmt(r.expires_at)}`;
+    await loadShop();
+    show('vShop');
+  } catch (e) {
+    store.del('vape-code');
+    if (!silent) $('codeErr').textContent = e.message;
+    show('vCode');
+  } finally { $('codeBtn').disabled = false; }
+}
+
+async function loadShop() {
+  const orders = await rpc('mag_my_orders', { p_code: code });
+  $('myOrders').innerHTML = orders.length ? `<div class="card"><h2>Twoje zamówienia</h2>${orders.map(o => `
+    <div class="order">
+      <div class="row"><b class="grow">Zamówienie #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
+      <div class="mut">${fmt(o.created_at)}</div>
+      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
+    </div>`).join('')}<button class="ghost sm" onclick="loadShop()">Odśwież status</button></div>` : '';
+
+  $('shopBlock').classList.toggle('hide', !canOrder);
+  if (!canOrder) { $('cartBar').classList.add('hide'); return; }
+  products = await rpc('mag_products', { p_code: code });
+  Object.keys(cart).forEach(id => { const p = products.find(x => x.id == id); if (!p) delete cart[id]; else if (cart[id] > p.available) cart[id] = p.available; });
+  renderProducts();
+}
+
+function renderProducts() {
+  $('prodList').innerHTML = products.length ? groupBy(products, p => `
+    <div class="item">
+      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+        <div class="mut">dostępne: ${p.available}</div></div>
+      <div class="stepper">
+        <button onclick="chg(${p.id},-1)" aria-label="mniej">−</button>
+        <span class="q">${cart[p.id] || 0}</span>
+        <button onclick="chg(${p.id},1)" aria-label="więcej">+</button>
+      </div>
+    </div>`) : '<p class="mut">Na razie nic nie ma na stanie.</p>';
+  const n = Object.values(cart).reduce((a, b) => a + b, 0);
+  $('cartCount').textContent = n;
+  $('orderBtn').disabled = n === 0;
+}
+function chg(id, d) {
+  const p = products.find(x => x.id === id); if (!p) return;
+  cart[id] = Math.max(0, Math.min(p.available, (cart[id] || 0) + d));
+  if (!cart[id]) delete cart[id];
+  renderProducts();
+}
+
+async function placeOrder() {
+  $('orderErr').textContent = '';
+  const name = $('cName').value.trim();
+  if (!name) { $('orderErr').textContent = 'Wpisz imię lub ksywkę.'; $('cName').focus(); return; }
+  const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
+  if (!items.length) return;
+  $('orderBtn').disabled = true;
+  try {
+    await rpc('mag_place_order', { p_code: code, p_name: name, p_message: $('cMsg').value, p_items: items });
+    cart = {}; $('cMsg').value = '';
+    store.set('vape-name', name);
+    const r = await rpc('mag_code_login', { p_code: code });
+    canOrder = r.can_order;
+    await loadShop();
+    $('cartBar').classList.toggle('hide', !canOrder);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) {
+    $('orderErr').textContent = e.message;
+    $('orderErr').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    try { await loadShop(); } catch (_) {}
+  } finally { renderProducts(); }
+}
+
+/* ================== LOGOWANIE ================== */
+let factorId = null, opToken = store.get('vape-op');
+
+function authMode(m) {
+  document.querySelectorAll('#authSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  $('loginStep1').classList.toggle('hide', m !== 'login');
+  $('loginStep2').classList.add('hide');
+  $('regBox').classList.toggle('hide', m !== 'reg');
+  $('loginErr').textContent = ''; $('loginMsg').textContent = '';
+}
+
+async function panelStart() {
+  $('adminLink').textContent = 'Strona dla klientów';
+  $('adminLink').href = location.pathname;
+  if (DEMO) return location.hash === '#operator' ? openOper('demo-op') : openAdmin();
+  if (opToken) return openOper(opToken);
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show('vLogin');
+  await checkAal();
+}
+
+async function checkAal() {
+  const { data } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (data && data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
+    const f = await sb.auth.mfa.listFactors();
+    const t = (f.data?.totp || [])[0];
+    if (!t) { $('loginErr').textContent = 'Konto wymaga 2FA, ale nie znaleziono aplikacji TOTP.'; return show('vLogin'); }
+    factorId = t.id;
+    $('authSeg').classList.add('hide');
+    $('loginStep1').classList.add('hide'); $('loginStep2').classList.remove('hide');
+    show('vLogin'); $('aTotp').focus();
+    return;
+  }
+  try { await rpc('mag_admin_check'); openAdmin(); }
+  catch (e) { $('loginErr').textContent = e.message; await sb.auth.signOut(); $('authSeg').classList.remove('hide'); authMode('login'); show('vLogin'); }
+}
+
+async function login() {
+  $('loginErr').textContent = ''; $('loginMsg').textContent = '';
+  const u = $('aUser').value.trim(), p = $('aPass').value;
+  if (!u || !p) return;
+  $('loginBtn').disabled = true;
+  try {
+    if (u.includes('@')) {
+      const { error } = await sb.auth.signInWithPassword({ email: u, password: p });
+      if (error) throw new Error('Zły e-mail lub hasło.');
+      $('aPass').value = '';
+      await checkAal();
+    } else {
+      const r = await rpc('mag_op_login', { p_user: u, p_pass: p });
+      opToken = r.token; store.set('vape-op', opToken);
+      $('aPass').value = '';
+      openOper(opToken);
+    }
+  } catch (e) { $('loginErr').textContent = e.message; }
+  finally { $('loginBtn').disabled = false; }
+}
+async function verifyTotp() {
+  $('loginErr').textContent = ''; $('totpBtn').disabled = true;
+  const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code: $('aTotp').value.trim() });
+  $('totpBtn').disabled = false;
+  if (error) { $('loginErr').textContent = 'Zły kod 2FA.'; return; }
+  $('aTotp').value = '';
+  await checkAal();
+}
+async function register() {
+  $('loginErr').textContent = ''; $('loginMsg').textContent = '';
+  if ($('rPass').value !== $('rPass2').value) { $('loginErr').textContent = 'Hasła się różnią.'; return; }
+  $('regBtn').disabled = true;
+  try {
+    await rpc('mag_op_register', { p_user: $('rUser').value, p_pass: $('rPass').value });
+    $('aUser').value = $('rUser').value.trim().toLowerCase();
+    $('rUser').value = $('rPass').value = $('rPass2').value = '';
+    authMode('login');
+    $('loginMsg').textContent = 'Konto założone. Zaloguj się, gdy właściciel je zatwierdzi.';
+  } catch (e) { $('loginErr').textContent = e.message; }
+  finally { $('regBtn').disabled = false; }
+}
+
+/* ================== PANEL WŁAŚCICIELA ================== */
+function openAdmin() {
+  show('vAdmin');
+  $('hdrRight').innerHTML = DEMO ? '<span class="badge">właściciel</span>' : '<button class="ghost sm" id="logoutAdmin">Wyloguj</button>';
+  if (!DEMO) $('logoutAdmin').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  tab('orders');
+  loadCodes(); loadStock(); loadAccounts();
+}
+
+function tab(t) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['orders','codes','stock','accounts'].forEach(x => $('t' + x[0].toUpperCase() + x.slice(1)).classList.toggle('hide', x !== t));
+  if (t === 'orders') loadOrders();
+  if (t === 'codes') loadCodes();
+  if (t === 'stock') { loadStock(); loadLog(); }
+  if (t === 'accounts') loadAccounts();
+}
+
+async function loadOrders() {
+  const f = $('oFilter').value || null;
+  try {
+    const list = await rpc('mag_admin_orders', { p_status: f });
+    $('orderList').innerHTML = list.length ? list.map(o => `
+      <div class="order">
+        <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
+        <div class="mut">#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}${o.code_label ? ' (' + esc(o.code_label) + ')' : ''}</div>
+        <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
+          ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
+        ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
+        ${o.status === 'pending' ? `<div class="row" style="margin-top:8px">
+          <button class="bad sm" onclick="decide(${o.id},false)">Odrzuć</button>
+          <button class="ok sm" onclick="decide(${o.id},true)">Zatwierdź i zdejmij ze stanu</button></div>`
+          : `<div class="mut">Rozpatrzone ${o.decided_at ? fmt(o.decided_at) : ''}</div>`}
+      </div>`).join('') : '<div class="card mut">Brak zamówień.</div>';
+    updatePendingCount(f === 'pending' ? list.length : null);
+  } catch (e) { $('orderList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+async function updatePendingCount(n) {
+  if (n === null) { try { n = (await rpc('mag_admin_orders', { p_status: 'pending' })).length; } catch (e) { return; } }
+  $('pendCnt').textContent = n; $('pendCnt').classList.toggle('hide', !n);
+}
+async function decide(id, approve) {
+  if (!approve && !confirmSafe('Odrzucić to zamówienie?')) return;
+  try { await rpc('mag_admin_decide_order', { p_id: id, p_approve: approve }); }
+  catch (e) { alertSafe(e.message); }
+  loadOrders(); loadStock();
+}
+
+let lastCode = null;
+async function genCode() {
+  $('kErr').textContent = '';
+  const h = $('kTime').value === 'custom' ? parseFloat($('kCustom').value) : parseFloat($('kTime').value);
+  if (!h || h <= 0) { $('kErr').textContent = 'Podaj liczbę godzin.'; return; }
+  $('kGen').disabled = true;
+  try {
+    const r = await rpc('mag_admin_create_code', { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked });
+    lastCode = r;
+    $('kCode').textContent = r.code;
+    $('kExp').textContent = 'Ważny do ' + fmt(r.expires_at) + (r.one_time ? ' · jednorazowy' : '');
+    $('kOut').classList.remove('hide');
+    $('kLabel').value = '';
+    loadCodes();
+  } catch (e) { $('kErr').textContent = e.message; }
+  finally { $('kGen').disabled = false; }
+}
+function codeLink(c){ return location.origin + location.pathname + '?kod=' + c; }
+async function copy(t, btn) {
+  try { await navigator.clipboard.writeText(t); const o = btn.textContent; btn.textContent = 'Skopiowano ✓'; setTimeout(() => btn.textContent = o, 1500); }
+  catch (e) { try { prompt('Skopiuj:', t); } catch (_) {} }
+}
+
+async function loadCodes() {
+  try {
+    const list = await rpc('mag_admin_codes');
+    const now = Date.now();
+    $('codeList').innerHTML = list.length ? list.map(c => {
+      const exp = new Date(c.expires_at).getTime() < now;
+      const st = c.revoked ? ['Unieważniony','b-rejected'] : exp ? ['Wygasł','b-rejected'] : (c.one_time && c.used_at) ? ['Wykorzystany','b-approved'] : ['Aktywny','b-pending'];
+      const active = st[0] === 'Aktywny';
+      return `<div class="item">
+        <div class="info"><div class="name" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${esc(c.code)}</div>
+          <div class="mut">${c.label ? esc(c.label) + ' · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}</div></div>
+        <span class="badge ${st[1]}">${st[0]}</span>
+        ${active ? `<button class="ghost sm" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
+      </div>`;
+    }).join('') : '<p class="mut">Nie ma jeszcze kodów.</p>';
+  } catch (e) { $('codeList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function revoke(id) {
+  if (!confirmSafe('Unieważnić ten kod? Osoba z tym kodem straci dostęp.')) return;
+  try { await rpc('mag_admin_revoke_code', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadCodes();
+}
+
+let stockAll = [];
+function fillModels(list) {
+  $('modelList').innerHTML = [...new Set(list.map(p => p.name))].map(n => `<option value="${esc(n)}">`).join('');
+}
+async function loadStock() {
+  try { stockAll = await rpc('mag_admin_products'); fillModels(stockAll); renderStock(); }
+  catch (e) { $('stockList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function renderStock() {
+  const list = stockAll.filter(p => match(p, $('sSearch').value));
+  let html = '', last = null;
+  list.forEach(p => {
+    if (p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; }
+    html += `<div class="prow ${p.stock === 0 ? 'zero' : ''}" style="${p.active ? '' : 'opacity:.4'}">
+        <input id="n${p.id}" value="${esc(p.name)}" maxlength="100">
+        <input id="f${p.id}" value="${esc(p.flavor)}" maxlength="100">
+        <input id="s${p.id}" class="stock" type="number" min="0" value="${p.stock}">
+        <div class="acts row" style="gap:6px;flex-wrap:nowrap">
+          <span class="mut" style="white-space:nowrap;font-size:12px">${p.reserved ? 'zarezerw. ' + p.reserved : ''}${p.active ? '' : 'ukryty'}</span>
+          <button class="ok sm" style="flex:0" title="Zapisz" onclick="saveProd(${p.id}, ${p.active})">✓</button>
+          ${p.active ? `<button class="ghost sm" style="flex:0" title="Usuń" onclick="delProd(${p.id})">✕</button>`
+                     : `<button class="ghost sm" style="flex:0" title="Pokaż znowu" onclick="saveProd(${p.id}, false, true)">↺</button>`}
+        </div>
+      </div>`;
+  });
+  $('stockList').innerHTML = html || '<p class="mut">Brak produktów.</p>';
+}
+async function saveProd(id, active, reactivate) {
+  try {
+    await rpc('mag_admin_save_product', { p_id: id, p_name: $('n'+id).value, p_flavor: $('f'+id).value,
+      p_stock: parseInt($('s'+id).value, 10), p_active: reactivate ? true : active });
+  } catch (e) { alertSafe(e.message); }
+  loadStock(); loadLog();
+}
+async function delProd(id) {
+  if (!confirmSafe('Usunąć ten produkt? (Jeśli był w zamówieniach, zostanie tylko ukryty.)')) return;
+  try { await rpc('mag_admin_delete_product', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadStock();
+}
+async function addProd() {
+  $('pErr').textContent = '';
+  try {
+    await rpc('mag_admin_save_product', { p_id: null, p_name: $('pName').value, p_flavor: $('pFlavor').value,
+      p_stock: parseInt($('pStock').value, 10), p_active: true });
+    $('pFlavor').value = ''; $('pStock').value = 0; $('pFlavor').focus();
+    loadStock(); loadLog();
+  } catch (e) { $('pErr').textContent = e.message; }
+}
+async function loadLog() {
+  try {
+    const list = await rpc('mag_admin_stock_log');
+    $('logList').innerHTML = list.length ? list.map(l => `<div class="log">
+      <span class="${l.delta > 0 ? 'plus' : 'minus'}">${l.delta > 0 ? '+' : ''}${l.delta}</span>
+      <div class="grow">${esc(l.product_label)} <span class="mut">→ ${l.new_stock} szt.</span><br>
+      <span class="mut">${esc(l.who)} · ${esc(l.reason)} · ${fmt(l.at)}</span></div></div>`).join('') : '<p class="mut">Brak zmian.</p>';
+  } catch (e) { $('logList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+async function loadAccounts() {
+  try {
+    const list = await rpc('mag_admin_accounts');
+    const pend = list.filter(a => a.role === 'pending').length;
+    $('accCnt').textContent = pend; $('accCnt').classList.toggle('hide', !pend);
+    $('accList').innerHTML = list.length ? list.map(a => `<div class="item">
+      <div class="info"><div class="name">${esc(a.username)}</div><div class="mut">założone ${fmt(a.created_at)}</div></div>
+      <span class="badge b-${a.role}">${ROLE[a.role]}</span>
+      ${a.role !== 'operator' ? `<button class="ok sm" onclick="setRole(${a.id},'operator')">Nadaj operatora</button>` : `<button class="ghost sm" onclick="setRole(${a.id},'blocked')">Zablokuj</button>`}
+      <button class="ghost sm" title="Usuń konto" onclick="delAcc(${a.id})">✕</button>
+    </div>`).join('') : '<p class="mut">Nikt jeszcze nie założył konta. Operator zakłada je przez „Logowanie” → „Załóż konto”.</p>';
+  } catch (e) { $('accList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function setRole(id, role) {
+  try { await rpc('mag_admin_set_role', { p_id: id, p_role: role }); } catch (e) { alertSafe(e.message); }
+  loadAccounts();
+}
+async function delAcc(id) {
+  if (!confirmSafe('Usunąć to konto?')) return;
+  try { await rpc('mag_admin_delete_account', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadAccounts();
+}
+
+/* ================== PANEL OPERATORA ================== */
+let opAll = [];
+async function openOper(tok) {
+  try {
+    const r = await rpc('mag_op_products', { p_token: tok });
+    opAll = r.products; fillModels(opAll);
+    $('hdrRight').innerHTML = `<span class="mut" style="margin-right:8px">${esc(r.username)}</span><button class="ghost sm" id="logoutOp">Wyloguj</button>`;
+    $('logoutOp').onclick = async () => { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); location.reload(); };
+    renderOp(); show('vOper');
+  } catch (e) {
+    store.del('vape-op'); opToken = null;
+    $('loginErr').textContent = e.message; show('vLogin');
+  }
+}
+function renderOp() {
+  const list = opAll.filter(p => match(p, $('opSearch').value));
+  $('opList').innerHTML = list.length ? groupBy(list, p => `
+    <div class="item ${p.stock === 0 ? 'zero' : ''}">
+      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+        <div class="mut">na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}</div></div>
+      <div class="stepper">
+        <button onclick="opAdj(${p.id},-1)" aria-label="wydaj">−</button>
+        <input id="q${p.id}" type="number" min="1" value="1" inputmode="numeric">
+        <button onclick="opAdj(${p.id},1)" aria-label="przyjmij">+</button>
+      </div>
+    </div>`) : '<p class="mut">Brak produktów.</p>';
+}
+async function opAdj(id, sign) {
+  const n = parseInt($('q'+id).value, 10);
+  if (!(n > 0)) return;
+  try {
+    const v = await rpc('mag_op_adjust', { p_token: opToken || 'demo-op', p_id: id, p_delta: sign * n });
+    opAll.find(p => p.id === id).stock = v; renderOp();
+  } catch (e) { alertSafe(e.message); }
+}
+async function opAdd() {
+  $('oErr').textContent = '';
+  try {
+    await rpc('mag_op_add_product', { p_token: opToken || 'demo-op', p_name: $('oName').value, p_flavor: $('oFlavor').value, p_stock: parseInt($('oStock').value, 10) });
+    $('oFlavor').value = ''; $('oStock').value = 0;
+    openOper(opToken || 'demo-op');
+  } catch (e) { $('oErr').textContent = e.message; }
+}
+
+/* ================== DEMO (podgląd bez bazy) ================== */
+const D = {
+  products: [
+    ['Vapen Flow 40000','Blueberry Ice',4],['Vapen Flow 40000','Watermelon Ice',2],['Vapen Flow 40000','Love 66',0],['Vapen Flow 40000','Miami Mint',6],
+    ['HiFancy Dream 45K','Cola Ice',3],['HiFancy Dream 45K','Strawberry Banana',1],['HiFancy Dream 45K','Lemon Lime',0]
+  ].map((x, i) => ({ id:i+1, name:x[0], flavor:x[1], stock:x[2], active:true })),
+  codes: [{ id:1, code:'DEMO12', label:'Test', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:true, used_at:null, revoked:false, created_at:new Date().toISOString() }],
+  orders: [{ id:1, code_id:1, customer_name:'Kuba', message:'Odbiorę jutro', status:'pending', created_at:new Date(Date.now()-36e5).toISOString(), decided_at:null,
+             items:[{ product_id:4, name:'Vapen Flow 40000', flavor:'Miami Mint', qty:2 }] }],
+  accounts: [{ id:1, username:'marek', role:'pending', created_at:new Date().toISOString() }, { id:2, username:'ola', role:'operator', created_at:new Date(Date.now()-864e5*3).toISOString() }],
+  log: [], seq: 100
+};
+function dReserved(pid){ return D.orders.filter(o => o.status === 'pending').flatMap(o => o.items).filter(i => i.product_id === pid).reduce((a,i) => a + i.qty, 0); }
+function dCode(c){ c = String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,''); return D.codes.find(x => x.code === c && !x.revoked && new Date(x.expires_at) > new Date()); }
+function dLog(p, delta, who, reason){ if (delta) D.log.unshift({ product_label:p.name + (p.flavor ? ' – ' + p.flavor : ''), delta, new_stock:p.stock, who, reason, at:new Date().toISOString() }); }
+const dSort = l => l.slice().sort((a,b) => a.name.localeCompare(b.name) || a.flavor.localeCompare(b.flavor));
+async function demoRpc(fn, a) {
+  await new Promise(r => setTimeout(r, 120));
+  const fail = m => { throw new Error(m); };
+  const c = a.p_code !== undefined ? dCode(a.p_code) : null;
+  if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
+  switch (fn) {
+    case 'mag_code_login': return { code:c.code, expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
+    case 'mag_products': return dSort(D.products.filter(p => p.active)).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
+    case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, items:o.items }));
+    case 'mag_place_order': {
+      if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.');
+      const items = a.p_items.map(i => { const p = D.products.find(x => x.id === i.id);
+        if (i.qty > p.stock - dReserved(p.id)) fail('Za mało sztuk: ' + p.flavor);
+        return { product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }; });
+      D.orders.push({ id:++D.seq, code_id:c.id, customer_name:a.p_name, message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
+      c.used_at = new Date().toISOString(); return { order_id:D.seq };
+    }
+    case 'mag_admin_check': return true;
+    case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status).slice().reverse().map(o => {
+      const k = D.codes.find(x => x.id === o.code_id);
+      return { ...o, code:k.code, code_label:k.label, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+    case 'mag_admin_decide_order': {
+      const o = D.orders.find(x => x.id === a.p_id);
+      if (a.p_approve) { for (const i of o.items) { const p = D.products.find(x => x.id === i.product_id); if (p.stock < i.qty) fail('Za mało na stanie: ' + p.flavor); }
+        o.items.forEach(i => { const p = D.products.find(x => x.id === i.product_id); p.stock -= i.qty; dLog(p, -i.qty, 'właściciel', 'zamówienie #' + o.id + ' (' + o.customer_name + ')'); }); }
+      o.status = a.p_approve ? 'approved' : 'rejected'; o.decided_at = new Date().toISOString(); return null;
+    }
+    case 'mag_admin_create_code': {
+      const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += al[Math.floor(Math.random()*32)];
+      const r = { id:++D.seq, code:s, label:a.p_label||'', expires_at:new Date(Date.now()+a.p_hours*36e5).toISOString(), one_time:a.p_one_time, used_at:null, revoked:false, created_at:new Date().toISOString() };
+      D.codes.push(r); return r;
+    }
+    case 'mag_admin_codes': return D.codes.slice().reverse().map(k => ({ ...k, orders:D.orders.filter(o => o.code_id === k.id).length }));
+    case 'mag_admin_revoke_code': D.codes.find(k => k.id === a.p_id).revoked = true; return null;
+    case 'mag_admin_products': return dSort(D.products).map(p => ({ ...p, reserved:dReserved(p.id) }));
+    case 'mag_admin_save_product': {
+      if (!String(a.p_name||'').trim()) fail('Podaj nazwę.');
+      if (!(a.p_stock >= 0)) fail('Stan nie może być ujemny.');
+      if (a.p_id == null) { const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock, active:true }; D.products.push(p); dLog(p, p.stock, 'właściciel', 'nowy produkt'); return D.seq; }
+      const p = D.products.find(x => x.id === a.p_id), old = p.stock;
+      Object.assign(p, { name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock, active:a.p_active }); dLog(p, p.stock - old, 'właściciel', 'korekta'); return a.p_id;
+    }
+    case 'mag_admin_delete_product': {
+      const used = D.orders.some(o => o.items.some(i => i.product_id === a.p_id));
+      if (used) D.products.find(p => p.id === a.p_id).active = false; else D.products = D.products.filter(p => p.id !== a.p_id);
+      return used ? 'hidden' : 'deleted';
+    }
+    case 'mag_admin_stock_log': return D.log.slice(0, 50);
+    case 'mag_admin_accounts': return D.accounts.slice().sort((x,y) => (y.role === 'pending') - (x.role === 'pending'));
+    case 'mag_admin_set_role': D.accounts.find(x => x.id === a.p_id).role = a.p_role; return null;
+    case 'mag_admin_delete_account': D.accounts = D.accounts.filter(x => x.id !== a.p_id); return null;
+    case 'mag_op_register': D.accounts.push({ id:++D.seq, username:String(a.p_user).toLowerCase(), role:'pending', created_at:new Date().toISOString() }); return { ok:true };
+    case 'mag_op_login': fail('W podglądzie użyj linku „panel operatora” na górze.');
+    case 'mag_op_logout': return null;
+    case 'mag_op_products': return { username:'ola', products:dSort(D.products.filter(p => p.active)).map(p => ({ ...p, reserved:dReserved(p.id) })) };
+    case 'mag_op_adjust': {
+      const p = D.products.find(x => x.id === a.p_id);
+      if (p.stock + a.p_delta < 0) fail('Na stanie jest tylko ' + p.stock + ' szt.');
+      p.stock += a.p_delta; dLog(p, a.p_delta, 'ola', 'operator'); return p.stock;
+    }
+    case 'mag_op_add_product': {
+      if (!String(a.p_name||'').trim()) fail('Podaj nazwę.');
+      const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock||0, active:true }; D.products.push(p); dLog(p, p.stock, 'ola', 'nowy produkt'); return p.id;
+    }
+  }
+}
+
+/* ================== START ================== */
+$('codeBtn').onclick = () => enterCode($('codeIn').value);
+$('codeIn').onkeydown = e => { if (e.key === 'Enter') enterCode($('codeIn').value); };
+$('logoutCode').onclick = () => { store.del('vape-code'); code = null; cart = {}; $('codeIn').value = ''; show('vCode'); };
+$('orderBtn').onclick = placeOrder;
+document.querySelectorAll('#authSeg button').forEach(b => b.onclick = () => authMode(b.dataset.m));
+$('loginBtn').onclick = login;
+$('aPass').onkeydown = e => { if (e.key === 'Enter') login(); };
+$('totpBtn').onclick = verifyTotp;
+$('aTotp').onkeydown = e => { if (e.key === 'Enter') verifyTotp(); };
+$('regBtn').onclick = register;
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+$('oFilter').onchange = loadOrders;
+$('oRefresh').onclick = loadOrders;
+$('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
+$('kGen').onclick = genCode;
+$('kCopy').onclick = e => lastCode && copy(lastCode.code, e.target);
+$('kCopyLink').onclick = e => lastCode && copy(codeLink(lastCode.code), e.target);
+$('pAdd').onclick = addProd;
+$('sSearch').oninput = renderStock;
+$('opSearch').oninput = renderOp;
+$('oAdd').onclick = opAdd;
+window.addEventListener('hashchange', () => location.reload());
+
+(function init() {
+  if (DEMO) $('demoBar').classList.remove('hide');
+  $('cName').value = store.get('vape-name') || '';
+  if (location.hash === '#admin' || location.hash === '#operator') return panelStart();
+  const q = new URLSearchParams(location.search).get('kod');
+  if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; show('vCode'); $('codeErr').textContent = 'Potwierdź wiek i naciśnij „Wejdź”.'; return; }
+  const saved = store.get('vape-code');
+  if (saved) return enterCode(saved, true);
+  show('vCode');
+})();
+</script>
+</body>
+</html>
