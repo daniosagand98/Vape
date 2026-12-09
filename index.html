@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.6 · 10.12.2026
+    Vape · wersja 4.7 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -978,14 +978,12 @@ function codeMessage(c, hours, ml) {
   const isNO = c.warehouse === 'NO';
   if (ml === 'en' && isNO) {
     const until = new Date(c.expires_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-    return `Hi${c.label ? ' ' + c.label : ''}! 👋\n\n`
-      + `Place your order using this link:\n${codeLink(c.code, 'en')}\n\n`
+    return `Place your order using this link:\n${codeLink(c.code, 'en')}\n\n`
       + `Your access code: ${c.code} (it fills in automatically)\n`
       + `The code is valid for ${enDur(left)} (until ${until}).`
       + (c.one_time ? `\nThe code is single-use – it expires once you send your order.` : '');
   }
-  return `Cześć${c.label ? ' ' + c.label : ''}! 👋\n\n`
-    + `Zrób swoje zamówienie pod tym linkiem:\n${codeLink(c.code, isNO ? 'pl' : '')}\n\n`
+  return `Zrób swoje zamówienie pod tym linkiem:\n${codeLink(c.code, isNO ? 'pl' : '')}\n\n`
     + `Twój kod dostępu: ${c.code} (wpisze się sam)\n`
     + `Kod działa przez ${plDur(left)} (do ${fmt(c.expires_at)}).`
     + (c.one_time ? `\nKod jest jednorazowy – po wysłaniu zamówienia wygaśnie.` : '');
