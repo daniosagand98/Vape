@@ -77,6 +77,10 @@
   .plus{color:var(--ok);font-weight:700;min-width:38px} .minus{color:var(--bad);font-weight:700;min-width:38px}
   footer{text-align:center;color:var(--mut);font-size:12px;margin-top:26px}
   footer a{color:var(--mut)}
+  .iconbtn{position:relative;width:40px;height:36px;padding:0;font-size:18px;line-height:1}
+  .iconbtn.on{border-color:var(--acc);color:var(--acc)}
+  .iconbtn .cnt{position:absolute;top:-6px;right:-6px;margin:0}
+  .tabs.off button{background:transparent;color:var(--mut)}
   .demo{background:#2d1f45;color:#d6b8ff;border:1px solid #4a3270;border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:14px}
   .demo a{color:#fff}
   @media (max-width:520px){ .ptable .prow{grid-template-columns:1fr 1fr 60px;} .ptable .prow .acts{grid-column:1/-1;display:flex;gap:6px;justify-content:flex-end} }
@@ -172,7 +176,6 @@
       <button data-tab="orders" class="on">Zamówienia<span id="pendCnt" class="cnt hide"></span></button>
       <button data-tab="codes">Kody</button>
       <button data-tab="stock">Magazyn</button>
-      <button data-tab="accounts">Konta<span id="accCnt" class="cnt hide"></span></button>
     </div>
 
     <div id="tOrders">
@@ -241,21 +244,24 @@
       </div>
       <div class="card">
         <h2>Stan magazynu</h2>
-        <input id="sSearch" placeholder="Szukaj smaku lub modelu…" style="margin-bottom:8px">
+        <div class="row" style="margin-bottom:8px">
+          <input id="sSearch" placeholder="Szukaj smaku lub modelu…">
+          <select id="sSort" class="sortSel" style="flex:0 0 150px"></select>
+        </div>
         <p class="mut">„Zarezerw.” = sztuki w zamówieniach czekających na zatwierdzenie. Zmiany zapisuje przycisk ✓.</p>
         <div id="stockList" class="ptable"></div>
       </div>
-      <div class="card">
-        <h2>Historia zmian stanu</h2>
-        <div id="logList"></div>
-      </div>
     </div>
 
-    <div id="tAccounts" class="hide">
+    <div id="tAdmin" class="hide">
       <div class="card">
         <h2>Konta operatorów</h2>
         <p class="mut">Operator może dodawać produkty i zmieniać stany. Nie widzi zamówień ani kodów.</p>
         <div id="accList"></div>
+      </div>
+      <div class="card">
+        <h2>Historia zmian stanu</h2>
+        <div id="logList"></div>
       </div>
     </div>
   </section>
@@ -276,14 +282,17 @@
     </div>
     <div class="card">
       <h2>Stany</h2>
-      <input id="opSearch" placeholder="Szukaj smaku lub modelu…" style="margin-bottom:8px">
+      <div class="row" style="margin-bottom:8px">
+        <input id="opSearch" placeholder="Szukaj smaku lub modelu…">
+        <select id="opSort" class="sortSel" style="flex:0 0 150px"></select>
+      </div>
       <p class="mut">Wpisz ilość w polu i naciśnij − (wydanie) albo + (przyjęcie).</p>
       <div id="opList"></div>
     </div>
   </section>
 
   <footer id="foot">
-    Vape · wersja 1.0 · 09.12.2026
+    Vape · wersja 1.1 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -319,6 +328,15 @@ function groupBy(list, render) {
   let html = '', last = null;
   list.forEach(p => { if (p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; } html += render(p); });
   return html;
+}
+const SORTS = { model:'Wg modelu', desc:'Stan: najwięcej', asc:'Stan: najmniej' };
+let sortMode = store.get('vape-sort') || 'model';
+if (!SORTS[sortMode]) sortMode = 'model';
+function sortList(list) {
+  const l = list.slice(), byName = (a, b) => a.name.localeCompare(b.name) || a.flavor.localeCompare(b.flavor);
+  if (sortMode === 'desc') return l.sort((a, b) => b.stock - a.stock || byName(a, b));
+  if (sortMode === 'asc') return l.sort((a, b) => a.stock - b.stock || byName(a, b));
+  return l.sort(byName);
 }
 function confirmSafe(m){ try { return confirm(m); } catch(e){ return true; } }
 function alertSafe(m){ try { alert(m); } catch(e){ console.warn(m); } }
@@ -498,7 +516,10 @@ async function register() {
 /* ================== PANEL WŁAŚCICIELA ================== */
 function openAdmin() {
   show('vAdmin');
-  $('hdrRight').innerHTML = DEMO ? '<span class="badge">właściciel</span>' : '<button class="ghost sm" id="logoutAdmin">Wyloguj</button>';
+  $('hdrRight').innerHTML = `<div class="row" style="gap:8px">
+    <button class="ghost iconbtn" id="adminIcon" title="Konta i historia zmian" aria-label="Konta i historia zmian">🛡<span id="accCnt" class="cnt hide"></span></button>
+    ${DEMO ? '' : '<button class="ghost sm" id="logoutAdmin">Wyloguj</button>'}</div>`;
+  $('adminIcon').onclick = () => tab($('tAdmin').classList.contains('hide') ? 'admin' : 'orders');
   if (!DEMO) $('logoutAdmin').onclick = async () => { await sb.auth.signOut(); location.reload(); };
   tab('orders');
   loadCodes(); loadStock(); loadAccounts();
@@ -506,11 +527,12 @@ function openAdmin() {
 
 function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  ['orders','codes','stock','accounts'].forEach(x => $('t' + x[0].toUpperCase() + x.slice(1)).classList.toggle('hide', x !== t));
+  ['orders','codes','stock','admin'].forEach(x => $('t' + x[0].toUpperCase() + x.slice(1)).classList.toggle('hide', x !== t));
+  $('adminIcon') && $('adminIcon').classList.toggle('on', t === 'admin');
   if (t === 'orders') loadOrders();
   if (t === 'codes') loadCodes();
-  if (t === 'stock') { loadStock(); loadLog(); }
-  if (t === 'accounts') loadAccounts();
+  if (t === 'stock') loadStock();
+  if (t === 'admin') { loadAccounts(); loadLog(); }
 }
 
 async function loadOrders() {
@@ -598,10 +620,10 @@ async function loadStock() {
   catch (e) { $('stockList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function renderStock() {
-  const list = stockAll.filter(p => match(p, $('sSearch').value));
+  const list = sortList(stockAll.filter(p => match(p, $('sSearch').value)));
   let html = '', last = null;
   list.forEach(p => {
-    if (p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; }
+    if (sortMode === 'model' && p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; }
     html += `<div class="prow ${p.stock === 0 ? 'zero' : ''}" style="${p.active ? '' : 'opacity:.4'}">
         <input id="n${p.id}" value="${esc(p.name)}" maxlength="100">
         <input id="f${p.id}" value="${esc(p.flavor)}" maxlength="100">
@@ -685,17 +707,19 @@ async function openOper(tok) {
   }
 }
 function renderOp() {
-  const list = opAll.filter(p => match(p, $('opSearch').value));
-  $('opList').innerHTML = list.length ? groupBy(list, p => `
+  const list = sortList(opAll.filter(p => match(p, $('opSearch').value)));
+  const row = p => `
     <div class="item ${p.stock === 0 ? 'zero' : ''}">
       <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
-        <div class="mut">na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}</div></div>
+        <div class="mut">${sortMode === 'model' ? '' : esc(p.name) + ' · '}na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}</div></div>
       <div class="stepper">
         <button onclick="opAdj(${p.id},-1)" aria-label="wydaj">−</button>
         <input id="q${p.id}" type="number" min="1" value="1" inputmode="numeric">
         <button onclick="opAdj(${p.id},1)" aria-label="przyjmij">+</button>
       </div>
-    </div>`) : '<p class="mut">Brak produktów.</p>';
+    </div>`;
+  $('opList').innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>'
+    : sortMode === 'model' ? groupBy(list, row) : list.map(row).join('');
 }
 async function opAdj(id, sign) {
   const n = parseInt($('q'+id).value, 10);
@@ -816,6 +840,15 @@ $('kGen').onclick = genCode;
 $('kCopy').onclick = e => lastCode && copy(lastCode.code, e.target);
 $('kCopyLink').onclick = e => lastCode && copy(codeLink(lastCode.code), e.target);
 $('pAdd').onclick = addProd;
+document.querySelectorAll('.sortSel').forEach(s => {
+  s.innerHTML = Object.entries(SORTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+  s.value = sortMode;
+  s.onchange = () => {
+    sortMode = s.value; store.set('vape-sort', sortMode);
+    document.querySelectorAll('.sortSel').forEach(x => x.value = sortMode);
+    if (!$('vAdmin').classList.contains('hide')) renderStock(); else renderOp();
+  };
+});
 $('sSearch').oninput = renderStock;
 $('opSearch').oninput = renderOp;
 $('oAdd').onclick = opAdd;
