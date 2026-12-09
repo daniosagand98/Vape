@@ -322,7 +322,7 @@
           <div><label for="dBox">Sztuk w pudełku</label><input id="dBox" type="number" min="1" inputmode="numeric"></div>
           <div><label for="dOrder">Jedno zamówienie (szt.)</label><input id="dOrder" type="number" min="1" inputmode="numeric"></div>
         </div>
-        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. Kolejność: najpierw smaki, których nie ma druga firma, od najmniejszego stanu; smaki, które druga firma ma na stanie, są na końcu. Kolejka dzieli się na zamówienia po tyle sztuk, ile wpiszesz. Dostawa „w drodze” liczy się jak towar na stanie, a następne zamówienie pokazuje się po jej przyjęciu.</p>
+        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. Kolejność: najpierw smaki, których nie ma druga firma, od najmniejszego stanu; smaki, które druga firma ma na stanie (choć 1 szt.), są na końcu. Kolejka dzieli się na zamówienia po tyle sztuk, ile wpiszesz. Dostawa „w drodze” liczy się jak towar na stanie, a następne zamówienie pokazuje się po jej przyjęciu.</p>
       </div>
     </div>
 
@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.2 · 10.12.2026
+    Vape · wersja 5.3 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1328,7 +1328,8 @@ function planDeliveries(list, wh) {
     m.flavors++;
     if (p.avail > r.low || p.avail >= r.min) return;
     const boxes = Math.ceil((r.min - p.avail) / r.box);
-    const other = items.find(o => o.name !== p.name && o.key === p.key && o.avail > r.low);
+    // smak, który druga firma ma choć trochę na stanie, idzie na koniec kolejki
+    const other = items.find(o => o.name !== p.name && o.key === p.key && o.avail > 0);
     (other ? m.shared : m.prio).push({ product_id: p.id, flavor: p.flavor, avail: p.avail, boxes, other: other ? { name: other.name, avail: other.avail } : null });
   });
   const perOrder = Math.max(1, Math.floor(r.order / r.box));          // pudełek w jednym zamówieniu
