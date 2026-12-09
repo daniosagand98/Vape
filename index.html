@@ -329,7 +329,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.5 · 10.12.2026
+    Vape · wersja 3.6 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -409,13 +409,15 @@ function groupBy(list, render) {
   list.forEach(p => { if (p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; } html += render(p); });
   return html;
 }
-const SORTS = { model:'Wg modelu', desc:'Stan: najwięcej', asc:'Stan: najmniej' };
+const SORTS = { model:'Smak A–Z', desc:'Stan: najwięcej', asc:'Stan: najmniej' };
 let sortMode = store.get('vape-sort') || 'model';
 if (!SORTS[sortMode]) sortMode = 'model';
 function sortList(list) {
   const l = list.slice(), byName = (a, b) => a.name.localeCompare(b.name) || a.flavor.localeCompare(b.flavor);
-  if (sortMode === 'desc') return l.sort((a, b) => b.stock - a.stock || byName(a, b));
-  if (sortMode === 'asc') return l.sort((a, b) => a.stock - b.stock || byName(a, b));
+  // zawsze najpierw model (Vapen / HiFancy osobno), dopiero w środku sortowanie po stanie
+  const byModel = (a, b) => a.name.localeCompare(b.name);
+  if (sortMode === 'desc') return l.sort((a, b) => byModel(a, b) || b.stock - a.stock || byName(a, b));
+  if (sortMode === 'asc') return l.sort((a, b) => byModel(a, b) || a.stock - b.stock || byName(a, b));
   return l.sort(byName);
 }
 function confirmSafe(m){ try { return confirm(m); } catch(e){ return true; } }
@@ -1016,7 +1018,7 @@ function prodRow(p, owner) {
   return `
     <div class="item prod ${p.stock === 0 ? 'zero' : ''}" data-id="${p.id}" style="${p.active === false ? 'opacity:.4' : ''}">
       <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
-        <div class="mut">${[sortMode === 'model' ? '' : esc(p.name), p.reserved ? 'zarezerw. ' + p.reserved : '', p.active === false ? 'ukryty' : ''].filter(Boolean).join(' · ')}</div></div>
+        <div class="mut">${[p.reserved ? 'zarezerw. ' + p.reserved : '', p.active === false ? 'ukryty' : ''].filter(Boolean).join(' · ')}</div></div>
       <div class="stepper">
         <button onclick="prodAdj(${p.id},-1)" aria-label="wydaj">−</button>
         <span class="q" style="min-width:34px;font-size:17px">${p.stock}</span>
@@ -1025,8 +1027,7 @@ function prodRow(p, owner) {
     </div>`;
 }
 function renderProdList(el, list, owner) {
-  el.innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>'
-    : sortMode === 'model' ? groupBy(list, p => prodRow(p, owner)) : list.map(p => prodRow(p, owner)).join('');
+  el.innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>' : groupBy(list, p => prodRow(p, owner));
 }
 async function prodAdj(id, sign) {
   const n = 1;
