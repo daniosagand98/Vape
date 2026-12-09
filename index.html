@@ -306,9 +306,9 @@
           <div><label for="dLow">Zamawiaj, gdy zostanie ≤</label><input id="dLow" type="number" min="0" inputmode="numeric"></div>
           <div><label for="dMin">Docelowo sztuk</label><input id="dMin" type="number" min="1" inputmode="numeric"></div>
           <div><label for="dBox">Sztuk w pudełku</label><input id="dBox" type="number" min="1" inputmode="numeric"></div>
-          <div><label for="dOrder">Min. zamówienie (szt.)</label><input id="dOrder" type="number" min="1" inputmode="numeric"></div>
+          <div><label for="dOrder">Jedno zamówienie (szt.)</label><input id="dOrder" type="number" min="1" inputmode="numeric"></div>
         </div>
-        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. Najpierw liczą się smaki, których nie ma druga firma; smaki, które druga firma ma na stanie, są dobierane tylko do dopełnienia minimalnego zamówienia. „Czas zamówić” pokazuje się dopiero, gdy uzbiera się minimalne zamówienie.</p>
+        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. Kolejność: najpierw smaki, których nie ma druga firma, od najmniejszego stanu; smaki, które druga firma ma na stanie, są na końcu. Kolejka dzieli się na zamówienia po tyle sztuk, ile wpiszesz. Dostawa „w drodze” liczy się jak towar na stanie, a następne zamówienie pokazuje się po jej przyjęciu.</p>
       </div>
     </div>
 
@@ -365,7 +365,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.4 · 10.12.2026
+    Vape · wersja 4.5 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1029,7 +1029,7 @@ function fillModels(list) {
   $('modelList').innerHTML = [...new Set(list.map(p => p.name))].map(n => `<option value="${esc(n)}">`).join('');
 }
 async function loadStock() {
-  try { stockAll = await rpc('mag_admin_products'); renderStock(); updateDelivBadge(); }
+  try { [stockAll, supplyAll] = await Promise.all([rpc('mag_admin_products'), rpc('mag_admin_supply_list').catch(() => supplyAll)]); renderStock(); updateDelivBadge(); }
   catch (e) { $('stockList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function renderStock() {
@@ -1275,69 +1275,126 @@ const dRule = () => ({
   order: Math.max(1, parseInt(store.get('vape-dorder') || '50', 10)) });
 let delivWh = 'PL';
 const flavorKey = f => String(f || '').toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]/g, '');
-// smaki poniżej progu; najpierw te, których NIE ma w innej firmie. Smaki, które inna firma ma na stanie,
-// dobieramy tylko wtedy, gdy trzeba dopełnić minimalne zamówienie.
+let supplyAll = [];
+// Kolejka do zamówienia dla każdego modelu:
+//  1) smaki, których nie ma druga firma (albo też się tam kończą) – od najmniejszego stanu,
+//  2) smaki, które druga firma ma na stanie – na końcu.
+// Dostawy "w drodze" liczą się jak towar na stanie. Kolejka dzielona na zamówienia po r.order szt.
 function planDeliveries(list, wh) {
-  const r = dRule(), models = {};
+  const r = dRule(), models = {}, incoming = {};
+  supplyAll.filter(d => d.status === 'ordered').forEach(d => (d.items || []).forEach(i => { incoming[i.product_id] = (incoming[i.product_id] || 0) + i.qty; }));
   const items = list.filter(p => p.active !== false && (p.warehouse || 'NO') === wh)
-    .map(p => ({ ...p, avail: p.stock - (p.reserved || 0), key: flavorKey(p.flavor) }));
+    .map(p => ({ ...p, avail: p.stock - (p.reserved || 0) + (incoming[p.id] || 0), key: flavorKey(p.flavor) }));
   items.forEach(p => {
     const m = models[p.name] = models[p.name] || { name: p.name, flavors: 0, prio: [], shared: [] };
     m.flavors++;
     if (p.avail > r.low || p.avail >= r.min) return;
     const boxes = Math.ceil((r.min - p.avail) / r.box);
     const other = items.find(o => o.name !== p.name && o.key === p.key && o.avail > r.low);
-    const line = { flavor: p.flavor, avail: p.avail, boxes, other: other ? { name: other.name, avail: other.avail } : null };
-    (other ? m.shared : m.prio).push(line);
+    (other ? m.shared : m.prio).push({ product_id: p.id, flavor: p.flavor, avail: p.avail, boxes, other: other ? { name: other.name, avail: other.avail } : null });
   });
+  const perOrder = Math.max(1, Math.floor(r.order / r.box));          // pudełek w jednym zamówieniu
   return Object.values(models).map(m => {
-    m.prio.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor));
-    m.shared.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor));
-    const lines = m.prio.map(l => ({ ...l, kind: 'prio' }));
-    let boxes = lines.reduce((a, l) => a + l.boxes, 0);
-    const skipped = [];
-    m.shared.forEach(l => {
-      if (boxes * r.box < r.order) { lines.push({ ...l, kind: 'fill' }); boxes += l.boxes; }
-      else skipped.push(l);
+    const byStock = (a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor);
+    const queue = [...m.prio.sort(byStock), ...m.shared.sort(byStock)];
+    const batches = []; let cur = [], curBoxes = 0;
+    queue.forEach(l => {
+      let left = l.boxes;
+      while (left > 0) {
+        const take = Math.min(left, perOrder - curBoxes);
+        const prev = cur.find(x => x.product_id === l.product_id);
+        if (prev) prev.boxes += take; else cur.push({ ...l, boxes: take });
+        left -= take; curBoxes += take;
+        if (curBoxes === perOrder) { batches.push(cur); cur = []; curBoxes = 0; }
+      }
     });
-    const needAll = m.prio.length + m.shared.length;
-    return { name: m.name, flavors: m.flavors, lines, skipped, boxes, pieces: boxes * r.box, ready: boxes * r.box >= r.order, needAll };
-  }).sort((a, b) => b.ready - a.ready || b.pieces - a.pieces);
+    const rest = cur;                                                    // za mało na pełne zamówienie
+    const transit = supplyAll.filter(d => d.status === 'ordered' && d.model === m.name);
+    return { name: m.name, flavors: m.flavors, batches, rest, restPieces: rest.reduce((a, l) => a + l.boxes, 0) * r.box,
+      transit, ready: batches.length > 0 && !transit.length, needAny: queue.length > 0 };
+  }).sort((a, b) => b.ready - a.ready || b.transit.length - a.transit.length || b.batches.length - a.batches.length);
 }
 async function loadDeliveries() {
-  try { stockAll = await rpc('mag_admin_products'); } catch (e) { $('dList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  try { [stockAll, supplyAll] = await Promise.all([rpc('mag_admin_products'), rpc('mag_admin_supply_list')]); }
+  catch (e) { $('dList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
   renderDeliveries();
 }
+const lineHtml = (l, r) => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}</div>
+  <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}${l.other ? ` · jest w ${esc(l.other.name)}: ${l.other.avail} szt.` : ''}</div></div>
+  <b style="white-space:nowrap">${l.boxes} × ${r.box} <span class="mut" style="font-weight:400">= ${l.boxes * r.box} szt.</span></b></div>`;
 function renderDeliveries() {
   const r = dRule();
   $('dLow').value = r.low; $('dMin').value = r.min; $('dBox').value = r.box; $('dOrder').value = r.order;
-  setSeg('dWhSeg', delivWh);
   const plan = planDeliveries(stockAll, delivWh);
+  window._plan = plan;
   updateDelivBadge();
   if (!plan.length) { $('dList').innerHTML = `<div class="card mut">Brak produktów w magazynie.</div>`; return; }
-  $('dList').innerHTML = plan.map((m, i) => m.ready ? `
-    <div class="card" style="border-color:#1f5a3a">
-      <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ Czas zamówić</h2><span class="badge b-approved" style="flex:0">${m.boxes} × ${r.box} = ${m.pieces} szt.</span></div>
-      <h3>${esc(m.name)}</h3>
-      ${m.lines.map(l => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}${l.kind === 'fill' ? ' <span class="badge" style="margin-left:4px">dopełnienie</span>' : ''}</div>
-        <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}${l.other ? ` · w ${esc(l.other.name)}: ${l.other.avail} szt.` : ''}</div></div>
-        <b style="white-space:nowrap">${l.boxes} × ${r.box} <span class="mut" style="font-weight:400">= ${l.boxes * r.box} szt.</span></b></div>`).join('')}
-      ${m.skipped.length ? `<div class="mut" style="margin-top:10px">Pominięte, bo ten smak jest w innej firmie: ${m.skipped.map(l => `${esc(l.flavor)} (${esc(l.other.name)}: ${l.other.avail} szt.)`).join(', ')}</div>` : ''}
-      <button class="ghost full" style="margin-top:10px" onclick="copyDelivery(${i}, this)">📋 Kopiuj listę do zamówienia</button>
-    </div>` : `
-    <div class="card" style="padding:12px 16px">
-      <div class="row"><div class="grow"><b>${esc(m.name)}</b>
-        <div class="mut">${m.needAll ? `Na razie za mało na zamówienie: ${m.pieces} z ${r.order} szt.${m.lines.length ? ' (' + m.lines.map(l => esc(l.flavor)).join(', ') + ')' : ''}${m.skipped.length ? ' · pominięte (są w innej firmie): ' + m.skipped.map(l => esc(l.flavor)).join(', ') : ''}` : `Żaden smak nie spadł do ${r.low} szt. 👍`}</div></div></div>
-    </div>`).join('');
-  $('dList').dataset.plan = JSON.stringify(plan);
+  $('dList').innerHTML = plan.map((m, mi) => {
+    let html = '';
+    // dostawy w drodze
+    m.transit.forEach(d => { html += `
+      <div class="card" style="border-color:#1f3f5a">
+        <div class="row"><h2 class="grow" style="margin:0;color:#5fb4ff">🚚 W drodze</h2><span class="badge b-completed" style="flex:0">${d.pieces} szt.</span></div>
+        <h3>${esc(m.name)}</h3>
+        <div class="mut" style="margin-bottom:6px">Zamówione ${fmt(d.created_at)}</div>
+        ${(d.items || []).map(i => `<div class="log"><div class="grow">${esc(i.flavor)}</div><b>${i.qty} szt.</b></div>`).join('')}
+        <div class="row" style="margin-top:10px">
+          <button class="ghost" style="flex:0" onclick="supplyCancel(${d.id})">Anuluj</button>
+          <button class="ok" onclick="supplyReceive(${d.id})">📦 Dostawa przyszła – dodaj na stan</button>
+        </div>
+      </div>`; });
+    if (m.batches.length) {
+      const b = m.batches[0], pcs = b.reduce((a, l) => a + l.boxes, 0) * r.box;
+      html += m.transit.length ? `
+      <div class="card" style="padding:12px 16px;opacity:.85">
+        <b>${esc(m.name)} – następne zamówienie (po dostawie)</b>
+        <div class="mut">${pcs} szt.: ${b.map(l => esc(l.flavor) + ' ×' + l.boxes * r.box).join(', ')}</div>
+      </div>` : `
+      <div class="card" style="border-color:#1f5a3a">
+        <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ Zamów teraz</h2><span class="badge b-approved" style="flex:0">${pcs} szt.</span></div>
+        <h3>${esc(m.name)}</h3>
+        ${b.map(l => lineHtml(l, r)).join('')}
+        <div class="row" style="margin-top:10px">
+          <button class="ghost" onclick="copyDelivery(${mi}, this)">📋 Kopiuj listę</button>
+          <button class="ok" onclick="supplyOrdered(${mi})">🚚 Zamówione</button>
+        </div>
+      </div>`;
+    }
+    const later = m.batches.length - 1;
+    if (later > 0 || m.restPieces) html += `<div class="card" style="padding:12px 16px">
+        <b>${esc(m.name)} – kolejka</b>
+        <div class="mut">${later > 0 ? `Potem jeszcze ${later} ${later === 1 ? 'zamówienie' : later < 5 ? 'zamówienia' : 'zamówień'} po ${r.order} szt. ` : ''}${m.restPieces ? `${later > 0 ? '+ ' : ''}${m.restPieces} szt. czeka, aż uzbiera się ${r.order}` : ''}.</div>
+        ${later > 0 ? `<details style="margin-top:6px"><summary class="mut">Pokaż kolejne zamówienia</summary>
+          ${m.batches.slice(1).map((b, i) => `<div class="mut" style="margin-top:6px"><b style="color:var(--txt)">${i + 2}.</b> ${b.map(l => esc(l.flavor) + ' ×' + l.boxes * r.box).join(', ')}</div>`).join('')}</details>` : ''}
+      </div>`;
+    if (!html) html = `<div class="card" style="padding:12px 16px"><b>${esc(m.name)}</b><div class="mut">${m.needAny ? '' : `Żaden smak nie spadł do ${r.low} szt. 👍`}</div></div>`;
+    return html;
+  }).join('');
 }
-function copyDelivery(i, btn) {
-  const r = dRule(), m = JSON.parse($('dList').dataset.plan)[i];
-  copy(`${m.name} – ${m.pieces} szt. (${m.boxes} × ${r.box}):\n` + m.lines.map(l => `• ${l.flavor} – ${l.boxes} × ${r.box} = ${l.boxes * r.box} szt.`).join('\n'), btn);   // najpierw priorytetowe
+function copyDelivery(mi, btn) {
+  const r = dRule(), m = window._plan[mi], b = m.batches[0];
+  copy(`${m.name} – ${b.reduce((a, l) => a + l.boxes, 0) * r.box} szt.:\n` + b.map(l => `• ${l.flavor} – ${l.boxes} × ${r.box} = ${l.boxes * r.box} szt.`).join('\n'), btn);
+}
+async function supplyOrdered(mi) {
+  const r = dRule(), m = window._plan[mi], b = m.batches[0];
+  if (!confirmSafe(`Oznaczyć jako zamówione (${m.name}, ${b.reduce((a, l) => a + l.boxes, 0) * r.box} szt.)? Gdy przyjdzie, kliknij „Dostawa przyszła”, a sztuki dodadzą się na stan.`)) return;
+  try { await rpc('mag_admin_supply_create', { p_model: m.name, p_items: b.map(l => ({ product_id: l.product_id, qty: l.boxes * r.box })) }); }
+  catch (e) { alertSafe(e.message); }
+  loadDeliveries();
+}
+async function supplyReceive(id) {
+  if (!confirmSafe('Dostawa przyszła? Wszystkie sztuki z tej dostawy zostaną dodane na stan.')) return;
+  try { await rpc('mag_admin_supply_receive', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadDeliveries();
+}
+async function supplyCancel(id) {
+  if (!confirmSafe('Anulować tę dostawę? (Nic nie zostanie dodane na stan.)')) return;
+  try { await rpc('mag_admin_supply_cancel', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadDeliveries();
 }
 function updateDelivBadge() {
   const el = $('delivCnt'); if (!el || role !== 'owner') return;
-  const n = ['PL'].reduce((a, w) => a + planDeliveries(stockAll, w).filter(m => m.ready).length, 0);
+  const n = planDeliveries(stockAll, 'PL').filter(m => m.ready).length;
   el.textContent = n; el.classList.toggle('hide', !n);
 }
 
@@ -1645,6 +1702,11 @@ async function demoRpc(fn, a) {
       return used ? 'hidden' : 'deleted';
     }
     case 'mag_admin_stock_log': return D.log.slice(0, 50);
+    case 'mag_admin_supply_list': return (D.supply || []).slice().reverse();
+    case 'mag_admin_supply_create': { D.supply = D.supply || []; const items = a.p_items.map(i => ({ ...i, flavor: D.products.find(p => p.id === i.product_id).flavor }));
+      D.supply.push({ id: ++D.seq, model: a.p_model, items, pieces: items.reduce((x, i) => x + i.qty, 0), status: 'ordered', created_at: new Date().toISOString() }); return D.seq; }
+    case 'mag_admin_supply_receive': { const d = D.supply.find(x => x.id === a.p_id); d.items.forEach(i => { D.products.find(p => p.id === i.product_id).stock += i.qty; }); d.status = 'received'; return null; }
+    case 'mag_admin_supply_cancel': D.supply.find(x => x.id === a.p_id).status = 'cancelled'; return null;
     case 'mag_admin_activity': {
       const t = m => new Date(Date.now() - m * 6e4).toISOString();
       return [
