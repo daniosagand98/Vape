@@ -87,6 +87,10 @@
   .plus{color:var(--ok);font-weight:700;min-width:38px} .minus{color:var(--bad);font-weight:700;min-width:38px}
   footer{text-align:center;color:var(--mut);font-size:12px;margin-top:26px}
   footer a{color:var(--mut)}
+  .menu{position:absolute;right:0;top:46px;z-index:50;min-width:240px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  .menu button{display:flex;align-items:center;gap:8px;width:100%;background:transparent;color:var(--txt);text-align:left;padding:11px 10px;border-radius:9px;font-weight:500}
+  .menu button:active,.menu button:hover{background:var(--card2)}
+  .menu .cnt{margin-left:auto}
   .iconbtn{position:relative;width:40px;height:36px;padding:0;font-size:18px;line-height:1}
   .iconbtn.on{border-color:var(--acc);color:var(--acc)}
   .iconbtn .cnt{position:absolute;top:-6px;right:-6px;margin:0}
@@ -248,8 +252,8 @@
         <button data-wh="PL">🇵🇱 Polska</button>
         <button data-wh="NO">🇳🇴 Norwegia</button>
       </div>
-      <div class="card">
-        <h2>Dodaj produkt</h2>
+      <div class="card hide addCard" id="addCardOwner">
+        <div class="row"><h2 class="grow" style="margin:0">Dodaj produkt</h2><button class="ghost sm" style="flex:0" onclick="closeAdd()">✕</button></div>
         <div class="row">
           <div><label for="pName">Model</label><input id="pName" maxlength="100" list="modelList"></div>
           <div><label for="pFlavor">Smak</label><input id="pFlavor" maxlength="100"></div>
@@ -273,12 +277,12 @@
     </div>
 
     <div id="tAdmin" class="hide">
-      <div class="card">
+      <div class="card" id="accCard">
         <h2>Konta operatorów</h2>
         <p class="mut">Operator obsługuje zamówienia, generuje kody i zmienia stany. Nie widzi kont ani historii zmian.</p>
         <div id="accList"></div>
       </div>
-      <div class="card">
+      <div class="card" id="logCard">
         <h2>Historia zmian stanu</h2>
         <div id="logList"></div>
       </div>
@@ -286,8 +290,8 @@
 
     <!-- magazyn widziany przez operatora -->
     <div id="tOpStock" class="hide">
-    <div class="card">
-      <h2>Dodaj produkt</h2>
+    <div class="card hide addCard" id="addCardOp">
+      <div class="row"><h2 class="grow" style="margin:0">Dodaj produkt</h2><button class="ghost sm" style="flex:0" onclick="closeAdd()">✕</button></div>
       <div class="row">
         <div><label for="oName">Model</label><input id="oName" maxlength="100" list="modelList"></div>
         <div><label for="oFlavor">Smak</label><input id="oFlavor" maxlength="100"></div>
@@ -312,7 +316,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.5 · 09.12.2026
+    Vape · wersja 2.6 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -542,13 +546,7 @@ async function register() {
 /* ================== PANEL WŁAŚCICIELA ================== */
 function openAdmin() {
   show('vAdmin');
-  $('hdrRight').innerHTML = `<div class="row" style="gap:8px">
-    <button class="ghost iconbtn" id="bellBtn" title="Powiadomienia" aria-label="Powiadomienia">🔕</button>
-    <button class="ghost iconbtn" id="adminIcon" title="Konta i historia zmian" aria-label="Konta i historia zmian">🛡<span id="accCnt" class="cnt hide"></span></button>
-    ${DEMO ? '' : '<button class="ghost sm" id="logoutAdmin">Wyloguj</button>'}</div>`;
-  $('adminIcon').onclick = () => tab($('tAdmin').classList.contains('hide') ? 'admin' : 'orders');
-  if (!DEMO) $('logoutAdmin').onclick = async () => { await sb.auth.signOut(); location.reload(); };
-  $('bellBtn').onclick = toggleBell; updateBell();
+  buildMenu(true, null); updateBell();
   tab('orders');
   loadCodes(); loadStock(); loadAccounts();
 }
@@ -556,13 +554,16 @@ function openAdmin() {
 function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   editing = null;
-  const panel = t === 'stock' && role === 'op' ? 'tOpStock' : 't' + t[0].toUpperCase() + t.slice(1);
+  const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
   ['tOrders','tCodes','tStock','tAdmin','tOpStock'].forEach(x => $(x).classList.toggle('hide', x !== panel));
-  $('adminIcon') && $('adminIcon').classList.toggle('on', t === 'admin');
+  $('accCard').classList.toggle('hide', t !== 'accounts');
+  $('logCard').classList.toggle('hide', t !== 'history');
+  if (t !== 'stock') closeAdd();
   if (t === 'orders') loadOrders();
   if (t === 'codes') loadCodes();
   if (t === 'stock') refreshStock();
-  if (t === 'admin') { loadAccounts(); loadLog(); }
+  if (t === 'accounts') loadAccounts();
+  if (t === 'history') loadLog();
 }
 
 let ordersCache = [], editing = null, editProducts = [];
@@ -846,7 +847,7 @@ async function loadAccounts() {
   try {
     const list = await rpc('mag_admin_accounts');
     const pend = list.filter(a => a.role === 'pending').length;
-    $('accCnt').textContent = pend; $('accCnt').classList.toggle('hide', !pend);
+    ['accCnt', 'menuCnt'].forEach(id => { const el = $(id); if (el) { el.textContent = pend; el.classList.toggle('hide', !pend); } });
     $('accList').innerHTML = list.length ? list.map(a => `<div class="item">
       <div class="info"><div class="name">${esc(a.username)}</div><div class="mut">założone ${fmt(a.created_at)}</div></div>
       <span class="badge b-${a.role}">${ROLE[a.role]}</span>
@@ -872,12 +873,7 @@ async function openOper(tok) {
     role = 'op'; opToken = tok;
     const r = await rpc('mag_op_products', { p_token: tok });
     opAll = r.products; fillModels(opAll);
-    $('hdrRight').innerHTML = `<div class="row" style="gap:8px"><button class="ghost sm" id="opName" style="flex:0;white-space:nowrap" title="Zmień nazwę">👤 ${esc(r.username)}</button>
-      <button class="ghost iconbtn" id="bellBtn" title="Powiadomienia" aria-label="Powiadomienia">🔕</button>
-      <button class="ghost sm" id="logoutOp">Wyloguj</button></div>`;
-    $('bellBtn').onclick = toggleBell; updateBell();
-    $('logoutOp').onclick = async () => { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); location.reload(); };
-    $('opName').onclick = renameOp;
+    buildMenu(false, r.username); updateBell();
     $('kWhBox').classList.add('hide');
     show('vAdmin'); tab('orders'); renderOp();
   } catch (e) {
@@ -896,7 +892,7 @@ async function renameOp() {
   if (!n || !n.trim()) return;
   try {
     const r = await rpc('mag_op_rename', { p_token: opToken || 'demo-op', p_new: n });
-    $('opName').textContent = '👤 ' + r.username;
+    $('menuUser').textContent = r.username;
     alertSafe('Nazwa zmieniona na „' + r.username + '”. Loguj się teraz tą nazwą.');
   } catch (e) { alertSafe(e.message); }
 }
@@ -966,8 +962,7 @@ async function updateBell() {
   let sub = null;
   try { if (pushSupported()) { const reg = await navigator.serviceWorker.getRegistration(); sub = reg ? await reg.pushManager.getSubscription() : null; } } catch (e) {}
   bellOn = !!sub && Notification.permission === 'granted';
-  b.textContent = bellOn ? '🔔' : '🔕'; b.classList.toggle('on', bellOn);
-  b.title = bellOn ? 'Powiadomienia włączone (kliknij, by wyłączyć)' : 'Włącz powiadomienia';
+  b.textContent = bellOn ? '🔔 Powiadomienia: włączone' : '🔕 Włącz powiadomienia';
   if (bellOn && !DEMO) saveSub(sub).catch(() => {});   // to urządzenie przypisane do aktualnie zalogowanej osoby
 }
 async function toggleBell() {
@@ -992,6 +987,45 @@ async function toggleBell() {
     alertSafe('Powiadomienia włączone ✅');
   } catch (e) { alertSafe('Nie udało się włączyć powiadomień: ' + e.message); }
   updateBell();
+}
+
+/* --- menu w prawym górnym rogu --- */
+function buildMenu(isOwner, username) {
+  $('hdrRight').innerHTML = `<div style="position:relative">
+    <button class="ghost iconbtn" id="menuBtn" aria-label="Menu">☰<span id="menuCnt" class="cnt hide"></span></button>
+    <div class="menu hide" id="menu">
+      <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
+      <button data-act="add">➕ Dodaj produkt</button>
+      <button data-act="bell" id="bellBtn">🔕 Włącz powiadomienia</button>
+      ${isOwner ? `<button data-act="accounts">👥 Konta operatorów <span id="accCnt" class="cnt hide"></span></button>
+                   <button data-act="history">📜 Historia zmian</button>`
+                : `<button data-act="rename">👤 Zmień nazwę</button>`}
+      ${DEMO ? '' : '<button data-act="logout">🚪 Wyloguj</button>'}
+    </div></div>`;
+  $('menuBtn').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('hide'); };
+  $('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('menu').classList.add('hide'); menuAct(b.dataset.act); };
+}
+document.addEventListener('click', e => { const m = $('menu'); if (m && !m.classList.contains('hide') && !m.contains(e.target)) m.classList.add('hide'); });
+function menuAct(a) {
+  if (a === 'add') openAdd();
+  else if (a === 'bell') toggleBell();
+  else if (a === 'accounts') tab('accounts');
+  else if (a === 'history') tab('history');
+  else if (a === 'rename') renameOp();
+  else if (a === 'logout') logout();
+}
+function openAdd() {
+  tab('stock');
+  const c = $(role === 'op' ? 'addCardOp' : 'addCardOwner');
+  c.classList.remove('hide');
+  c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => $(role === 'op' ? 'oName' : 'pName').focus(), 300);
+}
+function closeAdd() { document.querySelectorAll('.addCard').forEach(c => c.classList.add('hide')); }
+async function logout() {
+  if (role === 'op') { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); }
+  else { try { await sb.auth.signOut(); } catch (e) {} }
+  location.href = location.pathname + '#admin'; location.reload();
 }
 
 // odśwież panel: co 30 s, po powrocie do aplikacji i gdy przyjdzie powiadomienie
