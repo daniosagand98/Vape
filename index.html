@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.9 · 10.12.2026
+    Vape · wersja 5.0 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -763,7 +763,7 @@ function openAdmin() {
 
 function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  editing = null; prodEditId = null;
+  editing = null; prodEditId = null; unfreezeOrder();
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
   ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries','tStats'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   curTab = t;
@@ -1190,11 +1190,24 @@ function prodRow(p, owner) {
       </div>
     </div>`;
 }
+// po kliknięciu −/+ kolejność listy zostaje na miejscu; przesortowanie dopiero 30 s po ostatnim kliknięciu
+let frozenIds = null, frozenTimer = null;
+function freezeOrder() {
+  if (!frozenIds) frozenIds = [...document.querySelectorAll('#stockList .prod, #opList .prod')].map(el => +el.dataset.id);
+  clearTimeout(frozenTimer);
+  frozenTimer = setTimeout(() => { frozenIds = null; frozenTimer = null; rerenderProds(); }, 30000);
+}
+function unfreezeOrder() { clearTimeout(frozenTimer); frozenTimer = null; frozenIds = null; }
 function renderProdList(el, list, owner) {
+  if (frozenIds) {
+    const pos = id => { const i = frozenIds.indexOf(id); return i < 0 ? 1e9 : i; };
+    list = list.slice().sort((a, b) => a.name.localeCompare(b.name) || pos(a.id) - pos(b.id));
+  }
   el.innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>' : groupBy(list, p => prodRow(p, owner));
 }
 async function prodAdj(id, sign) {
   const n = 1;
+  freezeOrder();
   try {
     const v = role === 'op'
       ? await rpc('mag_op_adjust', { p_token: opToken || 'demo-op', p_id: id, p_delta: sign * n })
@@ -1894,17 +1907,17 @@ document.querySelectorAll('.sortSel').forEach(s => {
   s.innerHTML = Object.entries(SORTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
   s.value = sortMode;
   s.onchange = () => {
-    sortMode = s.value; store.set('vape-sort', sortMode);
+    sortMode = s.value; store.set('vape-sort', sortMode); unfreezeOrder();
     document.querySelectorAll('.sortSel').forEach(x => x.value = sortMode);
     if (role === 'op') renderOp(); else renderStock();
   };
 });
-$('sSearch').oninput = renderStock;
+$('sSearch').oninput = () => { unfreezeOrder(); renderStock(); };
 $('actFilter').onchange = renderLog;
 $('actWho').oninput = renderLog;
 document.querySelectorAll('#whSeg button').forEach(b => b.onclick = () => { stockWh = b.dataset.wh; store.set('vape-wh', stockWh); renderStock(); });
 document.querySelectorAll('#kWhSeg button').forEach(b => b.onclick = () => { codeWh = b.dataset.wh; setSeg('kWhSeg', codeWh); });
-$('opSearch').oninput = renderOp;
+$('opSearch').oninput = () => { unfreezeOrder(); renderOp(); };
 $('oAdd').onclick = opAdd;
 window.addEventListener('hashchange', () => location.reload());
 
