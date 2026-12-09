@@ -312,7 +312,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.4 · 09.12.2026
+    Vape · wersja 2.5 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -574,7 +574,8 @@ async function loadOrders() {
     ordersCache = list.slice().sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
     renderOrders();
     const pend = ordersCache.filter(o => o.status === 'pending').length;
-    $('oSummary').textContent = ordersCache.length ? `Czeka: ${pend} · wszystkich: ${ordersCache.length}` : '';
+    const now = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+    $('oSummary').textContent = (ordersCache.length ? `Czeka: ${pend} · wszystkich: ${ordersCache.length} · ` : '') + `stan z ${now}`;
     updatePendingCount(pend);
   } catch (e) { $('orderList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
@@ -1143,7 +1144,17 @@ $('totpBtn').onclick = verifyTotp;
 $('aTotp').onkeydown = e => { if (e.key === 'Enter') verifyTotp(); };
 $('regBtn').onclick = register;
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-$('oRefresh').onclick = loadOrders;
+$('oRefresh').onclick = async () => {
+  const b = $('oRefresh');
+  if (editing && !confirmSafe('Masz otwartą edycję zamówienia. Odświeżyć i porzucić zmiany?')) return;
+  editing = null;
+  b.disabled = true; b.textContent = 'Odświeżam…';
+  const t0 = Date.now();
+  await loadOrders();
+  await new Promise(r => setTimeout(r, Math.max(0, 400 - (Date.now() - t0))));   // żeby było widać, że coś się stało
+  b.disabled = false; b.textContent = '✓ Odświeżone';
+  setTimeout(() => { b.textContent = 'Odśwież'; }, 1500);
+};
 $('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
 $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
