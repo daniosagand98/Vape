@@ -1,0 +1,37 @@
+// Vape — service worker: działanie jak aplikacja + powiadomienia push
+const CACHE = 'vape-1.5';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+// Najpierw sieć (zawsze świeża wersja), z pamięci tylko bez internetu. Zapytania do bazy idą bez zmian.
+self.addEventListener('fetch', e => {
+  const r = e.request;
+  if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
+    return res;
+  }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html'))));
+});
+
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Vape', {
+    body: d.body || '', tag: d.tag || 'vape', renotify: true,
+    icon: 'icon-192.png', badge: 'icon-192.png', data: { url: d.url || './#admin' }
+  }).then(() => self.clients.matchAll({ type: 'window' })).then(list => list.forEach(c => c.postMessage({ type: 'vape-push' }))));
+});
+
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = new URL(e.notification.data && e.notification.data.url || './#admin', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if (c.url.startsWith(self.registration.scope)) { c.postMessage({ type: 'vape-push' }); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
+});

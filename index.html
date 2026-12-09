@@ -2,8 +2,16 @@
 <html lang="pl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Vape</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f1115">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vape">
 <meta name="robots" content="noindex, nofollow">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -13,7 +21,9 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  .wrap{max-width:720px;margin:0 auto;padding:16px 14px 90px}
+  html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:none}
+  button{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+  .wrap{max-width:720px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 14px 90px}
   header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 18px}
   h1{font-size:22px;margin:0;letter-spacing:.5px}
   h1 span{color:var(--acc)}
@@ -25,7 +35,7 @@
   label{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
   label.chk{display:flex;align-items:center;gap:8px;color:var(--txt);margin-top:14px;font-size:14px}
   label.chk input{width:auto}
-  input,select,textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font:inherit}
+  input,select,textarea{width:100%;background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:11px 12px;font:inherit;font-size:16px}
   input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:-1px}
   textarea{min-height:70px;resize:vertical}
   .codein{font-size:26px;letter-spacing:6px;text-align:center;text-transform:uppercase;font-family:ui-monospace,Menlo,monospace}
@@ -63,7 +73,7 @@
   .codebox{font-family:ui-monospace,Menlo,monospace;font-size:30px;letter-spacing:6px;text-align:center;padding:14px;border:1px dashed var(--acc);border-radius:12px;margin:12px 0}
   .ptable .prow{display:grid;grid-template-columns:1fr 1fr 70px auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
   .ptable .prow:first-child{border-top:0}
-  .ptable input{padding:8px 9px}
+  .ptable input{padding:8px 9px;font-size:16px}
   .ptable .stock{text-align:center}
   .low{color:var(--warn)}
   .zero{opacity:.55}
@@ -291,7 +301,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 1.4 · 09.12.2026
+    Vape · wersja 1.5 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -522,10 +532,12 @@ async function register() {
 function openAdmin() {
   show('vAdmin');
   $('hdrRight').innerHTML = `<div class="row" style="gap:8px">
+    <button class="ghost iconbtn" id="bellBtn" title="Powiadomienia" aria-label="Powiadomienia">🔕</button>
     <button class="ghost iconbtn" id="adminIcon" title="Konta i historia zmian" aria-label="Konta i historia zmian">🛡<span id="accCnt" class="cnt hide"></span></button>
     ${DEMO ? '' : '<button class="ghost sm" id="logoutAdmin">Wyloguj</button>'}</div>`;
   $('adminIcon').onclick = () => tab($('tAdmin').classList.contains('hide') ? 'admin' : 'orders');
   if (!DEMO) $('logoutAdmin').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+  $('bellBtn').onclick = toggleBell; updateBell();
   tab('orders');
   loadCodes(); loadStock(); loadAccounts();
 }
@@ -707,7 +719,10 @@ async function openOper(tok) {
     role = 'op'; opToken = tok;
     const r = await rpc('mag_op_products', { p_token: tok });
     opAll = r.products; fillModels(opAll);
-    $('hdrRight').innerHTML = `<span class="mut" style="margin-right:8px">${esc(r.username)}</span><button class="ghost sm" id="logoutOp">Wyloguj</button>`;
+    $('hdrRight').innerHTML = `<div class="row" style="gap:8px"><span class="mut">${esc(r.username)}</span>
+      <button class="ghost iconbtn" id="bellBtn" title="Powiadomienia" aria-label="Powiadomienia">🔕</button>
+      <button class="ghost sm" id="logoutOp">Wyloguj</button></div>`;
+    $('bellBtn').onclick = toggleBell; updateBell();
     $('logoutOp').onclick = async () => { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); location.reload(); };
     show('vAdmin'); tab('orders'); renderOp();
   } catch (e) {
@@ -751,6 +766,71 @@ async function opAdd() {
     reloadOp();
   } catch (e) { $('oErr').textContent = e.message; }
 }
+
+/* ================== APLIKACJA (PWA) I POWIADOMIENIA ================== */
+const VAPID_PUBLIC = 'BGUWxOFV1jYytbz04xaxZ1o55lFNtpGFRj_Q_gBQI_r1Pbx8gr1PSfRJYwceens6lW2WsOerYs_s3D8H0K-1-vM';
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function b64ToU8(s) { const b = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); }
+let bellOn = false;
+
+async function saveSub(sub) {
+  const j = sub.toJSON(), p = { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth };
+  if (role === 'op') await rpc('mag_op_push_subscribe', { p_token: opToken, p_sub: p });
+  else await rpc('mag_admin_push_subscribe', { p_sub: p });
+}
+async function updateBell() {
+  const b = $('bellBtn'); if (!b) return;
+  let sub = null;
+  try { if (pushSupported()) { const reg = await navigator.serviceWorker.getRegistration(); sub = reg ? await reg.pushManager.getSubscription() : null; } } catch (e) {}
+  bellOn = !!sub && Notification.permission === 'granted';
+  b.textContent = bellOn ? '🔔' : '🔕'; b.classList.toggle('on', bellOn);
+  b.title = bellOn ? 'Powiadomienia włączone (kliknij, by wyłączyć)' : 'Włącz powiadomienia';
+  if (bellOn && !DEMO) saveSub(sub).catch(() => {});   // to urządzenie przypisane do aktualnie zalogowanej osoby
+}
+async function toggleBell() {
+  if (DEMO) return alertSafe('W podglądzie powiadomienia nie działają.');
+  if (!pushSupported()) return alertSafe(isIOS() && !isStandalone()
+    ? 'Na iPhonie: Udostępnij → „Do ekranu początkowego”, otwórz Vape z ikonki na ekranie i dopiero wtedy włącz powiadomienia.'
+    : 'Ta przeglądarka nie obsługuje powiadomień.');
+  if (bellOn) {
+    if (!confirmSafe('Wyłączyć powiadomienia na tym urządzeniu?')) return;
+    try {
+      const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+      if (sub) { await rpc('mag_push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
+    } catch (e) {}
+    return updateBell();
+  }
+  const perm = await Notification.requestPermission();   // od razu po kliknięciu — wymóg iPhone'a
+  if (perm !== 'granted') return alertSafe('Powiadomienia są zablokowane. Włącz je w ustawieniach telefonu dla Vape.');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID_PUBLIC) });
+    await saveSub(sub);
+    alertSafe('Powiadomienia włączone ✅');
+  } catch (e) { alertSafe('Nie udało się włączyć powiadomień: ' + e.message); }
+  updateBell();
+}
+
+// odśwież panel: co 30 s, po powrocie do aplikacji i gdy przyjdzie powiadomienie
+function refreshPanel() {
+  if ($('vAdmin').classList.contains('hide') || document.visibilityState !== 'visible') return;
+  if (!$('tOrders').classList.contains('hide')) loadOrders(); else updatePendingCount(null);
+  if (!$('tCodes').classList.contains('hide')) loadCodes();
+}
+setInterval(refreshPanel, 30000);
+document.addEventListener('visibilitychange', refreshPanel);
+if ('serviceWorker' in navigator && !DEMO && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(() => updateBell()).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'vape-push') refreshPanel(); });
+}
+
+// bez powiększania (szczypanie, podwójne stuknięcie, Ctrl+kółko)
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (e.scale && e.scale !== 1) e.preventDefault(); }, { passive: false });
+window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0'].includes(e.key)) e.preventDefault(); });
 
 /* ================== DEMO (podgląd bez bazy) ================== */
 const D = {
