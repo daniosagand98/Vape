@@ -82,6 +82,8 @@
   .seg{display:flex;gap:4px;margin-bottom:6px}
   .seg button{flex:1;background:var(--card2);color:var(--mut);border:1px solid var(--line)}
   .seg button.on{color:var(--txt);border-color:var(--acc)}
+  #whSeg button,#kWhSeg button{white-space:nowrap;font-size:14px;padding:10px 6px}
+  #whSeg .badge,#kWhSeg .badge{font-size:11px;padding:1px 6px}
   .log{font-size:13px;padding:7px 0;border-top:1px solid var(--line);display:flex;gap:10px}
   .log:first-child{border-top:0}
   .plus{color:var(--ok);font-weight:700;min-width:38px} .minus{color:var(--bad);font-weight:700;min-width:38px}
@@ -303,7 +305,7 @@
       <div id="oErr" class="err"></div>
     </div>
     <div class="card">
-      <h2>Stany</h2>
+      <h2 id="opTitle">Stany</h2>
       <div class="row" style="margin-bottom:8px">
         <input id="opSearch" placeholder="Szukaj smaku lub modelu…">
         <select id="opSort" class="sortSel" style="flex:0 0 150px"></select>
@@ -316,7 +318,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.6 · 09.12.2026
+    Vape · wersja 2.7 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -782,6 +784,15 @@ let stockAll = [];
 const WH_FLAG = { NO: '🇳🇴', PL: '🇵🇱' };
 const whTag = w => role === 'owner' && w ? WH_FLAG[w] + ' ' : '';
 let stockWh = store.get('vape-wh') === 'NO' ? 'NO' : 'PL', codeWh = 'PL';
+const WH_NAME = { NO: 'Norwegia', PL: 'Polska' };
+const whTotal = (list, w) => list.filter(p => p.active !== false && (p.warehouse || 'NO') === w).reduce((a, p) => a + p.stock, 0);
+// liczba sztuk przy fladze magazynu (Magazyn + wybór przy kodzie)
+function whLabels(list) {
+  ['whSeg', 'kWhSeg'].forEach(id => document.querySelectorAll('#' + id + ' button').forEach(b => {
+    const w = b.dataset.wh;
+    b.innerHTML = `${WH_FLAG[w]} ${WH_NAME[w]} <span class="badge" style="margin-left:4px">${whTotal(list, w)} szt.</span>`;
+  }));
+}
 function setSeg(id, v) { document.querySelectorAll('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.wh === v)); }
 function fillModels(list) {
   $('modelList').innerHTML = [...new Set(list.map(p => p.name))].map(n => `<option value="${esc(n)}">`).join('');
@@ -792,6 +803,7 @@ async function loadStock() {
 }
 function renderStock() {
   setSeg('whSeg', stockWh);
+  whLabels(stockAll);
   const inWh = stockAll.filter(p => (p.warehouse || 'NO') === stockWh);
   fillModels(inWh);
   const list = sortList(inWh.filter(p => match(p, $('sSearch').value)));
@@ -905,6 +917,7 @@ async function opSaveName(id) {
   } catch (e) { alertSafe(e.message); }
 }
 function renderOp() {
+  $('opTitle').innerHTML = `🇵🇱 Polska <span class="badge" style="margin-left:6px">${opAll.reduce((a, p) => a + p.stock, 0)} szt.</span>`;
   const list = sortList(opAll.filter(p => match(p, $('opSearch').value)));
   const row = p => p.id === opEditId ? `
     <div class="item" style="flex-wrap:wrap">
