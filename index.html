@@ -141,10 +141,8 @@
         <div id="prodList"></div>
       </div>
       <div class="card">
-        <label for="cPickup" style="margin-top:0">Kiedy mniej więcej odbiór? *</label>
+        <label for="cPickup" style="margin-top:0">Kiedy mniej więcej odbiór? (nieobowiązkowe)</label>
         <input id="cPickup" maxlength="100" placeholder="np. jutro po 16, w sobotę rano">
-        <label for="cMsg">Wiadomość (opcjonalnie)</label>
-        <textarea id="cMsg" maxlength="500"></textarea>
         <div id="orderErr" class="err"></div>
       </div>
     </div>
@@ -321,7 +319,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.8 · 09.12.2026
+    Vape · wersja 2.9 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -452,11 +450,10 @@ async function placeOrder() {
   const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
   if (!items.length) return;
   const pickup = $('cPickup').value.trim();
-  if (!pickup) { $('orderErr').textContent = 'Wpisz, kiedy mniej więcej odbierzesz.'; $('cPickup').focus(); $('cPickup').scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   $('orderBtn').disabled = true;
   try {
-    await rpc('mag_place_order', { p_code: code, p_pickup: pickup, p_message: $('cMsg').value, p_items: items });
-    cart = {}; $('cMsg').value = ''; $('cPickup').value = '';
+    await rpc('mag_place_order', { p_code: code, p_pickup: pickup, p_message: '', p_items: items });
+    cart = {}; $('cPickup').value = '';
     const r = await rpc('mag_code_login', { p_code: code });
     canOrder = r.can_order;
     await loadShop();
@@ -622,7 +619,7 @@ async function startEdit(id) {
 }
 const edAvail = pid => { const p = editProducts.find(x => x.id === pid); return p ? p.stock - p.reserved + (editing.orig[pid] || 0) : (editing.orig[pid] || 0); };
 const edLabel = pid => { const p = editProducts.find(x => x.id === pid) || editing.names[pid] || {}; return esc(p.name || '?') + (p.flavor ? ' – ' + esc(p.flavor) : ''); };
-function syncEd() { if ($('edPickup')) { editing.pickup = $('edPickup').value; editing.message = $('edMsg').value; } }
+function syncEd() { if ($('edPickup')) editing.pickup = $('edPickup').value; }
 function edChg(pid, d) {
   syncEd();
   const n = Math.max(0, Math.min(edAvail(pid), (editing.items[pid] || 0) + d));
@@ -645,7 +642,6 @@ function editorHtml(o) {
       <button class="ghost" style="flex:0" onclick="edAdd()">Dodaj</button>
     </div>
     <label for="edPickup">Kiedy odbiór</label><input id="edPickup" maxlength="100" value="${esc(editing.pickup)}">
-    <label for="edMsg">Wiadomość</label><textarea id="edMsg" maxlength="500">${esc(editing.message)}</textarea>
     <div id="edErr" class="err"></div>
     <div class="row" style="margin-top:10px">
       <button class="ghost" onclick="cancelEdit()">Wróć</button>
@@ -658,7 +654,6 @@ async function saveEdit() {
   syncEd();
   const items = Object.entries(editing.items).map(([id, qty]) => ({ id: +id, qty }));
   if (!items.length) { $('edErr').textContent = 'Zamówienie musi mieć co najmniej 1 sztukę. Jeśli klient rezygnuje, użyj „Anuluj”.'; return; }
-  if (!editing.pickup.trim()) { $('edErr').textContent = 'Wpisz czas odbioru.'; return; }
   try {
     await api('mag_admin_edit_order', { p_id: editing.id, p_items: items, p_pickup: editing.pickup, p_message: editing.message });
     editing = null; loadOrders(); refreshStock();
@@ -1098,7 +1093,6 @@ async function demoRpc(fn, a) {
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, pickup:o.pickup, items:o.items }));
     case 'mag_place_order': {
       if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.');
-      if (!String(a.p_pickup||'').trim()) fail('Wpisz, kiedy mniej więcej odbierzesz.');
       const items = a.p_items.map(i => { const p = D.products.find(x => x.id === i.id);
         if (i.qty > p.stock - dReserved(p.id)) fail('Za mało sztuk: ' + p.flavor);
         return { product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }; });
