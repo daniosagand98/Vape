@@ -140,6 +140,7 @@
     </div>
     <div id="myOrders"></div>
     <div id="shopBlock">
+      <div id="lateBox" class="card hide" style="border-color:#5a4520;background:#2a2112"></div>
       <div class="card">
         <h2 data-i18n="available">Dostępne</h2>
         <p class="mut" data-i18n="draftNote" style="margin-top:-6px">Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.</p>
@@ -345,7 +346,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.9 · 10.12.2026
+    Vape · wersja 4.0 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -380,12 +381,18 @@ const T = {
   pl: { enterCode:'Wpisz kod dostępu', codeValid:'Kod jest ważny tylko przez określony czas.', enter:'Wejdź', exit:'Wyjdź',
         available:'Dostępne', pickupQ:'Kiedy mniej więcej odbiór? (nieobowiązkowe)', pickupPh:'np. jutro po 16, w sobotę rano',
         selected:'szt. wybranych', send:'Wyślij zamówienie', saving:'zapisuję…', saved:'✓ wybór zapisany',
+        lateTitle:'Niestety, ktoś był szybszy 😕', lateBody:'W międzyczasie część produktów się wyprzedała:',
+        lateGone:'już nie ma', lateLeft:'zostało tylko {n} (chciałeś {w})', lateFix:'Poprawiliśmy Twój wybór. Sprawdź go i wyślij zamówienie jeszcze raz.',
+        lateEmpty:'Nic z Twojego wyboru nie zostało na stanie. Wybierz coś innego.', ok:'OK',
         draftNote:'Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
         order:'Zamówienie', pickup:'odbiór', refreshStatus:'Odśwież status', inStock:'dostępne', nothing:'Na razie nic nie ma na stanie.',
         st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_rejected:'Anulowane', loc:'pl-PL' },
   en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
         available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
         selected:'selected', send:'Send order', saving:'saving…', saved:'✓ selection saved',
+        lateTitle:'Sorry, someone was faster 😕', lateBody:'Some products sold out in the meantime:',
+        lateGone:'sold out', lateLeft:'only {n} left (you wanted {w})', lateFix:'We have updated your selection. Please check it and send the order again.',
+        lateEmpty:'Nothing from your selection is in stock any more. Please choose something else.', ok:'OK',
         draftNote:'Your selection is saved automatically – you can open the link again later and add more. We only receive the order after you tap “Send order”.', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
         order:'Order', pickup:'pickup', refreshStatus:'Refresh status', inStock:'available', nothing:'Nothing in stock right now.',
         st_pending:'Waiting for approval', st_approved:'Approved', st_rejected:'Cancelled', loc:'en-GB' }
@@ -566,13 +573,41 @@ async function saveCartNow() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cartTimer) saveCartNow(); });
 
+// sprawdza świeże stany; jeśli czegoś zabrakło, poprawia wybór i pokazuje komunikat. Zwraca true, gdy wszystko jest.
+async function checkStockBeforeOrder() {
+  const before = products.slice();
+  const fresh = await rpc('mag_products', { p_code: code });
+  const missing = [];
+  Object.entries(cart).forEach(([id, want]) => {
+    const p = fresh.find(x => x.id === +id), old = before.find(x => x.id === +id) || {};
+    const name = (old.flavor || old.name || '?') + (old.name && old.flavor ? ' (' + old.name + ')' : '');
+    if (!p) { missing.push({ name, txt: t('lateGone') }); delete cart[id]; }
+    else if (p.available < want) { missing.push({ name, txt: t('lateLeft').replace('{n}', p.available).replace('{w}', want) }); cart[id] = p.available; }
+  });
+  products = fresh;
+  if (!missing.length) return true;
+  const left = Object.keys(cart).length;
+  $('lateBox').innerHTML = `<h2 style="color:var(--warn)">${t('lateTitle')}</h2>
+    <p style="margin:0 0 6px">${t('lateBody')}</p>
+    <ul style="margin:0 0 8px;padding-left:18px">${missing.map(m => `<li><b>${esc(m.name)}</b> – ${esc(m.txt)}</li>`).join('')}</ul>
+    <p class="mut" style="margin:0 0 10px">${left ? t('lateFix') : t('lateEmpty')}</p>
+    <button class="ghost sm" onclick="$('lateBox').classList.add('hide')">${t('ok')}</button>`;
+  $('lateBox').classList.remove('hide');
+  $('lateBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  renderProducts(); saveCartNow();
+  return false;
+}
 async function placeOrder() {
   $('orderErr').textContent = '';
-  const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
-  if (!items.length) return;
+  $('lateBox').classList.add('hide');
+  const items0 = Object.keys(cart);
+  if (!items0.length) return;
   const pickup = $('cPickup').value.trim();
   $('orderBtn').disabled = true;
   try {
+    if (!(await checkStockBeforeOrder())) return;
+    const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
+    if (!items.length) return;
     await rpc('mag_place_order', { p_code: code, p_pickup: pickup, p_message: '', p_items: items });
     clearTimeout(cartTimer); cartTimer = null;
     cart = {}; $('cPickup').value = ''; $('cartSaved').textContent = '';
@@ -582,6 +617,10 @@ async function placeOrder() {
     $('cartBar').classList.toggle('hide', !canOrder);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) {
+    // ktoś wykupił dosłownie w tej samej chwili – pokaż to samo czytelne okienko
+    if (/^Za mało sztuk|^Produkt nie jest już dostępny/.test(e.message)) {
+      try { if (!(await checkStockBeforeOrder())) return; } catch (_) {}
+    }
     $('orderErr').textContent = tErr(e.message);
     $('orderErr').scrollIntoView({ behavior: 'smooth', block: 'center' });
     try { await loadShop(); } catch (_) {}
