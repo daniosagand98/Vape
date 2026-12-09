@@ -293,6 +293,22 @@
       </div>
     </div>
 
+    <div id="tDeliveries" class="hide">
+      <div class="seg" id="dWhSeg" style="margin-bottom:14px">
+        <button data-wh="PL">🇵🇱 Polska</button><button data-wh="NO">🇳🇴 Norwegia</button>
+      </div>
+      <div id="dList"></div>
+      <div class="card">
+        <h2>Zasady</h2>
+        <div class="row">
+          <div><label for="dMin">Min. sztuk każdego smaku</label><input id="dMin" type="number" min="1" inputmode="numeric"></div>
+          <div><label for="dBox">Sztuk w pudełku</label><input id="dBox" type="number" min="1" inputmode="numeric"></div>
+          <div><label for="dOrder">Min. zamówienie (szt.)</label><input id="dOrder" type="number" min="1" inputmode="numeric"></div>
+        </div>
+        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak poniżej minimum dostaje tyle pudełek, ile trzeba, żeby znów było minimum. „Czas zamówić” pokazuje się dopiero, gdy dla modelu uzbiera się minimalne zamówienie.</p>
+      </div>
+    </div>
+
     <div id="tCustomers" class="hide">
       <div class="card" id="custListCard">
         <h2>Klienci</h2>
@@ -346,7 +362,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.0 · 10.12.2026
+    Vape · wersja 4.1 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -718,7 +734,7 @@ function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   editing = null; prodEditId = null;
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
-  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers'].forEach(x => $(x).classList.toggle('hide', x !== panel));
+  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   curTab = t;
   $('accCard').classList.toggle('hide', t !== 'accounts');
   $('logCard').classList.toggle('hide', t !== 'history');
@@ -729,6 +745,7 @@ function tab(t) {
   if (t === 'accounts') loadAccounts();
   if (t === 'history') loadLog();
   if (t === 'customers') { custDetail = null; loadCustomers(); }
+  if (t === 'deliveries') loadDeliveries();
   if (t === 'codes') loadCustomerSelect();
 }
 
@@ -982,7 +999,7 @@ function fillModels(list) {
   $('modelList').innerHTML = [...new Set(list.map(p => p.name))].map(n => `<option value="${esc(n)}">`).join('');
 }
 async function loadStock() {
-  try { stockAll = await rpc('mag_admin_products'); renderStock(); }
+  try { stockAll = await rpc('mag_admin_products'); renderStock(); updateDelivBadge(); }
   catch (e) { $('stockList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function renderStock() {
@@ -1220,6 +1237,64 @@ async function toggleBell() {
   updateBell();
 }
 
+/* --- dostawy (tylko właściciel) --- */
+const dRule = () => ({
+  min: Math.max(1, parseInt(store.get('vape-dmin') || '10', 10)),
+  box: Math.max(1, parseInt(store.get('vape-dbox') || '10', 10)),
+  order: Math.max(1, parseInt(store.get('vape-dorder') || '50', 10)) });
+let delivWh = store.get('vape-dwh') === 'NO' ? 'NO' : 'PL';
+function planDeliveries(list, wh) {
+  const r = dRule(), models = {};
+  list.filter(p => p.active !== false && (p.warehouse || 'NO') === wh).forEach(p => {
+    const avail = p.stock - (p.reserved || 0);
+    const m = models[p.name] = models[p.name] || { name: p.name, lines: [], boxes: 0, flavors: 0 };
+    m.flavors++;
+    if (avail < r.min) {
+      const boxes = Math.ceil((r.min - avail) / r.box);
+      m.lines.push({ flavor: p.flavor, avail, boxes });
+      m.boxes += boxes;
+    }
+  });
+  return Object.values(models).map(m => ({ ...m, pieces: m.boxes * r.box, ready: m.boxes * r.box >= r.order,
+    lines: m.lines.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor)) }))
+    .sort((a, b) => b.ready - a.ready || b.pieces - a.pieces);
+}
+async function loadDeliveries() {
+  try { stockAll = await rpc('mag_admin_products'); } catch (e) { $('dList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
+  renderDeliveries();
+}
+function renderDeliveries() {
+  const r = dRule();
+  $('dMin').value = r.min; $('dBox').value = r.box; $('dOrder').value = r.order;
+  setSeg('dWhSeg', delivWh);
+  const plan = planDeliveries(stockAll, delivWh);
+  updateDelivBadge();
+  if (!plan.length) { $('dList').innerHTML = `<div class="card mut">Brak produktów w magazynie ${WH_NAME[delivWh]}.</div>`; return; }
+  $('dList').innerHTML = plan.map((m, i) => m.ready ? `
+    <div class="card" style="border-color:#1f5a3a">
+      <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ Czas zamówić</h2><span class="badge b-approved" style="flex:0">${m.boxes} × ${r.box} = ${m.pieces} szt.</span></div>
+      <h3>${esc(m.name)}</h3>
+      ${m.lines.map(l => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}</div>
+        <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}</div></div>
+        <b style="white-space:nowrap">${l.boxes} × ${r.box} <span class="mut" style="font-weight:400">= ${l.boxes * r.box} szt.</span></b></div>`).join('')}
+      <button class="ghost full" style="margin-top:10px" onclick="copyDelivery(${i}, this)">📋 Kopiuj listę do zamówienia</button>
+    </div>` : `
+    <div class="card" style="padding:12px 16px">
+      <div class="row"><div class="grow"><b>${esc(m.name)}</b>
+        <div class="mut">${m.boxes ? `Na razie za mało na zamówienie: ${m.pieces} z ${r.order} szt. (${m.lines.map(l => esc(l.flavor)).join(', ')})` : `Wszystkie ${m.flavors} smaki mają min. ${r.min} szt. 👍`}</div></div></div>
+    </div>`).join('');
+  $('dList').dataset.plan = JSON.stringify(plan);
+}
+function copyDelivery(i, btn) {
+  const r = dRule(), m = JSON.parse($('dList').dataset.plan)[i];
+  copy(`${m.name} – ${m.pieces} szt. (${m.boxes} × ${r.box}):\n` + m.lines.map(l => `• ${l.flavor} – ${l.boxes} × ${r.box} = ${l.boxes * r.box} szt.`).join('\n'), btn);
+}
+function updateDelivBadge() {
+  const el = $('delivCnt'); if (!el || role !== 'owner') return;
+  const n = ['PL', 'NO'].reduce((a, w) => a + planDeliveries(stockAll, w).filter(m => m.ready).length, 0);
+  el.textContent = n; el.classList.toggle('hide', !n);
+}
+
 /* --- klienci --- */
 let curTab = 'orders', custAll = [], custDetail = null;
 const nickTag = (nick, name) => nick && nick !== name ? ` <span class="mut" style="font-weight:400">(${esc(nick)})</span>` : '';
@@ -1321,6 +1396,7 @@ async function refreshNow() {
   if (curTab === 'stock') jobs.push(refreshStock());
   if (curTab === 'customers') jobs.push(custDetail ? openCustomer(custDetail.customer.id) : loadCustomers());
   if (curTab === 'history') jobs.push(loadLog());
+  if (curTab === 'deliveries') jobs.push(loadDeliveries());
   if (curTab === 'accounts') jobs.push(loadAccounts());
   await Promise.allSettled(jobs);
   await new Promise(r => setTimeout(r, 300));
@@ -1336,6 +1412,7 @@ function buildMenu(isOwner, username) {
     <div class="menu hide" id="menu">
       <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
       <button data-act="customers">🧑 Klienci</button>
+      ${isOwner ? '<button data-act="deliveries">🚚 Dostawy <span id="delivCnt" class="cnt hide" style="background:var(--ok)"></span></button>' : ''}
       <button data-act="add">➕ Dodaj produkt</button>
       <button data-act="bell" id="bellBtn">🔕 Włącz powiadomienia</button>
       ${isOwner ? `<button data-act="accounts">👥 Konta operatorów <span id="accCnt" class="cnt hide"></span></button>
@@ -1353,6 +1430,7 @@ function menuAct(a) {
   else if (a === 'bell') toggleBell();
   else if (a === 'accounts') tab('accounts');
   else if (a === 'customers') tab('customers');
+  else if (a === 'deliveries') tab('deliveries');
   else if (a === 'history') tab('history');
   else if (a === 'rename') renameOp();
   else if (a === 'logout') logout();
@@ -1571,6 +1649,9 @@ $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kCust').onchange = custSelChanged;
+document.querySelectorAll('#dWhSeg button').forEach(b => b.onclick = () => { delivWh = b.dataset.wh; store.set('vape-dwh', delivWh); renderDeliveries(); });
+[['dMin', 'vape-dmin'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
+  const v = parseInt($(id).value, 10); if (v > 0) store.set(key, String(v)); renderDeliveries(); });
 $('custSearch').oninput = renderCustomers;
 $('kMsgCopy').onclick = e => copy($('kMsgText').value, e.target);
 document.querySelectorAll('#kMsgLang button').forEach(b => b.onclick = () => { msgLang = b.dataset.ml; if (lastCode) showMsg(lastCode, lastCode.hours); });
