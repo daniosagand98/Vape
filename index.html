@@ -191,7 +191,7 @@
         <select id="oFilter">
           <option value="pending">Do zatwierdzenia</option>
           <option value="approved">Zatwierdzone</option>
-          <option value="rejected">Odrzucone</option>
+          <option value="rejected">Anulowane</option>
           <option value="">Wszystkie</option>
         </select>
         <button class="ghost" style="flex:0" id="oRefresh">Odśwież</button>
@@ -301,7 +301,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 1.5 · 09.12.2026
+    Vape · wersja 1.6 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -328,7 +328,7 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
   del(k){ try { localStorage.removeItem(k); } catch(e){} }
 };
-const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', rejected:'Odrzucone' };
+const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', rejected:'Anulowane' };
 const ROLE = { pending:'Czeka', operator:'Operator', blocked:'Zablokowany' };
 const views = ['vCode','vShop','vLogin','vAdmin'];
 function show(v){ views.forEach(x => $(x).classList.toggle('hide', x !== v)); $('cartBar').classList.toggle('hide', v !== 'vShop' || !canOrder); }
@@ -544,6 +544,7 @@ function openAdmin() {
 
 function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  editing = null;
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : 't' + t[0].toUpperCase() + t.slice(1);
   ['tOrders','tCodes','tStock','tAdmin','tOpStock'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   $('adminIcon') && $('adminIcon').classList.toggle('on', t === 'admin');
@@ -553,35 +554,117 @@ function tab(t) {
   if (t === 'admin') { loadAccounts(); loadLog(); }
 }
 
+let ordersCache = [], editing = null, editProducts = [];
 async function loadOrders() {
+  if (editing) return;   // nie kasuj trwającej edycji
   const f = $('oFilter').value || null;
   try {
-    const list = await api('mag_admin_orders', { p_status: f });
-    $('orderList').innerHTML = list.length ? list.map(o => `
-      <div class="order">
-        <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
-        <div class="mut">#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}${o.code_label ? ' (' + esc(o.code_label) + ')' : ''}</div>
-        <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
-          ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
-        ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
-        ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
-        ${o.status === 'pending' ? `<div class="row" style="margin-top:8px">
-          <button class="bad sm" onclick="decide(${o.id},false)">Odrzuć</button>
-          <button class="ok sm" onclick="decide(${o.id},true)">Zatwierdź i zdejmij ze stanu</button></div>`
-          : `<div class="mut">Rozpatrzone ${o.decided_at ? fmt(o.decided_at) : ''}${o.decided_by ? ' · ' + esc(o.decided_by) : ''}</div>`}
-      </div>`).join('') : '<div class="card mut">Brak zamówień.</div>';
-    updatePendingCount(f === 'pending' ? list.length : null);
+    ordersCache = await api('mag_admin_orders', { p_status: f });
+    renderOrders();
+    updatePendingCount(f === 'pending' ? ordersCache.length : null);
   } catch (e) { $('orderList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
+function renderOrders() {
+  $('orderList').innerHTML = ordersCache.length ? ordersCache.map(o => editing && editing.id === o.id ? editorHtml(o) : `
+    <div class="order">
+      <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
+      <div class="mut">#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}</div>
+      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
+        ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
+      ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
+      ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
+      ${o.status === 'pending' ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">
+          <button class="bad sm" onclick="decide(${o.id},false)">Anuluj</button>
+          <button class="ghost sm" onclick="startEdit(${o.id})">Edytuj</button>
+          <button class="ok sm" style="flex:2" onclick="decide(${o.id},true)">Zatwierdź i zdejmij ze stanu</button></div>`
+        : `<div class="row" style="margin-top:6px">
+            <div class="mut grow">${o.status === 'approved' ? 'Zatwierdzone' : 'Anulowane'} ${o.decided_at ? fmt(o.decided_at) : ''}${o.decided_by ? ' · ' + esc(o.decided_by) : ''}</div>
+            ${o.status === 'approved'
+              ? `<button class="ghost sm" style="flex:0;white-space:nowrap" onclick="reopenOrder(${o.id})">Cofnij zatwierdzenie</button>`
+              : `<button class="ghost sm" style="flex:0" onclick="reopenOrder(${o.id})">Przywróć</button>
+                 <button class="ghost sm" style="flex:0" onclick="deleteOrder(${o.id})">Usuń</button>`}
+          </div>`}
+    </div>`).join('') : '<div class="card mut">Brak zamówień.</div>';
+}
+
+/* --- edycja zamówienia --- */
+async function getProducts() {
+  if (role === 'op') return (await rpc('mag_op_products', { p_token: opToken || 'demo-op' })).products;
+  return (await rpc('mag_admin_products')).filter(p => p.active);
+}
+async function startEdit(id) {
+  const o = ordersCache.find(x => x.id === id); if (!o) return;
+  try { editProducts = await getProducts(); } catch (e) { return alertSafe(e.message); }
+  const q = Object.fromEntries((o.items || []).map(i => [i.product_id, i.qty]));
+  editing = { id, items: { ...q }, orig: q, pickup: o.pickup || '', message: o.message || '', names: Object.fromEntries((o.items || []).map(i => [i.product_id, i])) };
+  renderOrders();
+}
+const edAvail = pid => { const p = editProducts.find(x => x.id === pid); return p ? p.stock - p.reserved + (editing.orig[pid] || 0) : (editing.orig[pid] || 0); };
+const edLabel = pid => { const p = editProducts.find(x => x.id === pid) || editing.names[pid] || {}; return esc(p.name || '?') + (p.flavor ? ' – ' + esc(p.flavor) : ''); };
+function syncEd() { if ($('edPickup')) { editing.pickup = $('edPickup').value; editing.message = $('edMsg').value; } }
+function edChg(pid, d) {
+  syncEd();
+  const n = Math.max(0, Math.min(edAvail(pid), (editing.items[pid] || 0) + d));
+  if (n) editing.items[pid] = n; else delete editing.items[pid];
+  renderOrders();
+}
+function edAdd() { const pid = +$('edAddSel').value; if (pid) edChg(pid, 1); }
+function editorHtml(o) {
+  const ids = Object.keys(editing.items).map(Number);
+  const addable = editProducts.filter(p => !ids.includes(p.id) && edAvail(p.id) > 0);
+  return `<div class="order" style="border-color:var(--acc)">
+    <div class="row"><b class="grow">Edycja · ${esc(o.customer_name)}</b><span class="mut" style="flex:0">#${o.id}</span></div>
+    ${ids.length ? ids.map(pid => `<div class="item">
+      <div class="info"><div class="name">${edLabel(pid)}</div><div class="mut">dostępne: ${edAvail(pid)}</div></div>
+      <div class="stepper"><button onclick="edChg(${pid},-1)">−</button><span class="q">${editing.items[pid]}</span><button onclick="edChg(${pid},1)">+</button></div>
+    </div>`).join('') : '<p class="mut">Brak pozycji — dodaj produkt albo anuluj zamówienie.</p>'}
+    <div class="row" style="margin-top:8px">
+      <select id="edAddSel"><option value="">+ Dodaj produkt…</option>${addable.map(p =>
+        `<option value="${p.id}">${esc(p.name)} – ${esc(p.flavor)} (${edAvail(p.id)})</option>`).join('')}</select>
+      <button class="ghost" style="flex:0" onclick="edAdd()">Dodaj</button>
+    </div>
+    <label for="edPickup">Kiedy odbiór</label><input id="edPickup" maxlength="100" value="${esc(editing.pickup)}">
+    <label for="edMsg">Wiadomość</label><textarea id="edMsg" maxlength="500">${esc(editing.message)}</textarea>
+    <div id="edErr" class="err"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" onclick="cancelEdit()">Wróć</button>
+      <button class="ok" onclick="saveEdit()">Zapisz zmiany</button>
+    </div>
+  </div>`;
+}
+function cancelEdit() { editing = null; loadOrders(); }
+async function saveEdit() {
+  syncEd();
+  const items = Object.entries(editing.items).map(([id, qty]) => ({ id: +id, qty }));
+  if (!items.length) { $('edErr').textContent = 'Zamówienie musi mieć co najmniej 1 sztukę. Jeśli klient rezygnuje, użyj „Anuluj”.'; return; }
+  if (!editing.pickup.trim()) { $('edErr').textContent = 'Wpisz czas odbioru.'; return; }
+  try {
+    await api('mag_admin_edit_order', { p_id: editing.id, p_items: items, p_pickup: editing.pickup, p_message: editing.message });
+    editing = null; loadOrders(); refreshStock();
+  } catch (e) { $('edErr').textContent = e.message; }
+}
+
 async function updatePendingCount(n) {
   if (n === null) { try { n = (await api('mag_admin_orders', { p_status: 'pending' })).length; } catch (e) { return; } }
   $('pendCnt').textContent = n; $('pendCnt').classList.toggle('hide', !n);
 }
 async function decide(id, approve) {
-  if (!approve && !confirmSafe('Odrzucić to zamówienie?')) return;
+  if (!approve && !confirmSafe('Anulować to zamówienie? Zarezerwowane sztuki wrócą do puli.')) return;
   try { await api('mag_admin_decide_order', { p_id: id, p_approve: approve }); }
   catch (e) { alertSafe(e.message); }
   loadOrders(); refreshStock();
+}
+async function reopenOrder(id) {
+  const o = ordersCache.find(x => x.id === id);
+  const msg = o && o.status === 'approved' ? 'Cofnąć zatwierdzenie? Sztuki wrócą na stan, a zamówienie znowu będzie czekać (można je wtedy edytować lub anulować).' : 'Przywrócić to zamówienie do „czeka”?';
+  if (!confirmSafe(msg)) return;
+  try { await api('mag_admin_reopen_order', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadOrders(); refreshStock();
+}
+async function deleteOrder(id) {
+  if (!confirmSafe('Usunąć to zamówienie na zawsze?')) return;
+  try { await api('mag_admin_delete_order', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadOrders();
 }
 
 let lastCode = null;
@@ -815,7 +898,7 @@ async function toggleBell() {
 
 // odśwież panel: co 30 s, po powrocie do aplikacji i gdy przyjdzie powiadomienie
 function refreshPanel() {
-  if ($('vAdmin').classList.contains('hide') || document.visibilityState !== 'visible') return;
+  if ($('vAdmin').classList.contains('hide') || document.visibilityState !== 'visible' || editing) return;
   if (!$('tOrders').classList.contains('hide')) loadOrders(); else updatePendingCount(null);
   if (!$('tCodes').classList.contains('hide')) loadCodes();
 }
@@ -851,7 +934,7 @@ const dSort = l => l.slice().sort((a,b) => a.name.localeCompare(b.name) || a.fla
 async function demoRpc(fn, a) {
   await new Promise(r => setTimeout(r, 120));
   const who = fn.startsWith('mag_op_') ? 'ola' : 'właściciel';
-  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
+  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
   const fail = m => { throw new Error(m); };
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
@@ -884,6 +967,25 @@ async function demoRpc(fn, a) {
       D.codes.push(r); return r;
     }
     case 'mag_admin_codes': return D.codes.slice().reverse().map(k => ({ ...k, orders:D.orders.filter(o => o.code_id === k.id).length }));
+    case 'mag_admin_edit_order': {
+      const o = D.orders.find(x => x.id === a.p_id);
+      if (o.status !== 'pending') fail('Można edytować tylko zamówienie, które czeka.');
+      const old = o.items; o.items = [];
+      for (const i of a.p_items) { const p = D.products.find(x => x.id === i.id);
+        if (i.qty > p.stock - dReserved(p.id)) { o.items = old; fail('Za mało sztuk: ' + p.flavor); }
+        o.items.push({ product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }); }
+      o.pickup = a.p_pickup; o.message = a.p_message; return null;
+    }
+    case 'mag_admin_reopen_order': {
+      const o = D.orders.find(x => x.id === a.p_id);
+      if (o.status === 'approved') o.items.forEach(i => { const p = D.products.find(x => x.id === i.product_id); p.stock += i.qty; dLog(p, i.qty, who, 'cofnięcie zamówienia #' + o.id); });
+      o.status = 'pending'; o.decided_at = null; o.decided_by = null; return null;
+    }
+    case 'mag_admin_delete_order': {
+      const o = D.orders.find(x => x.id === a.p_id);
+      if (o.status === 'approved') fail('Najpierw cofnij zatwierdzenie (sztuki wrócą na stan), potem usuń.');
+      D.orders = D.orders.filter(x => x.id !== a.p_id); return null;
+    }
     case 'mag_admin_revoke_code': D.codes.find(k => k.id === a.p_id).revoked = true; return null;
     case 'mag_admin_products': return dSort(D.products).map(p => ({ ...p, reserved:dReserved(p.id) }));
     case 'mag_admin_save_product': {
@@ -930,7 +1032,7 @@ $('totpBtn').onclick = verifyTotp;
 $('aTotp').onkeydown = e => { if (e.key === 'Enter') verifyTotp(); };
 $('regBtn').onclick = register;
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-$('oFilter').onchange = loadOrders;
+$('oFilter').onchange = () => { editing = null; loadOrders(); };
 $('oRefresh').onclick = loadOrders;
 $('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
 $('kGen').onclick = genCode;
