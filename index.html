@@ -142,6 +142,7 @@
     <div id="shopBlock">
       <div class="card">
         <h2 data-i18n="available">Dostępne</h2>
+        <p class="mut" data-i18n="draftNote" style="margin-top:-6px">Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.</p>
         <div id="prodList"></div>
       </div>
       <div class="card">
@@ -344,15 +345,16 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.8 · 10.12.2026
+    Vape · wersja 3.9 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
 
 <div id="cartBar" class="sticky hide">
   <div class="in">
-    <div class="grow"><b id="cartCount">0</b> <span data-i18n="selected">szt. wybranych</span></div>
-    <button id="orderBtn" class="ok" data-i18n="send">Wyślij wybór</button>
+    <div class="grow"><b id="cartCount">0</b> <span data-i18n="selected">szt. wybranych</span>
+      <div class="mut" id="cartSaved" style="font-size:12px;min-height:15px"></div></div>
+    <button id="orderBtn" class="ok" data-i18n="send">Wyślij zamówienie</button>
   </div>
 </div>
 
@@ -377,12 +379,14 @@ const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', reje
 const T = {
   pl: { enterCode:'Wpisz kod dostępu', codeValid:'Kod jest ważny tylko przez określony czas.', enter:'Wejdź', exit:'Wyjdź',
         available:'Dostępne', pickupQ:'Kiedy mniej więcej odbiór? (nieobowiązkowe)', pickupPh:'np. jutro po 16, w sobotę rano',
-        selected:'szt. wybranych', send:'Wyślij wybór', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
+        selected:'szt. wybranych', send:'Wyślij zamówienie', saving:'zapisuję…', saved:'✓ wybór zapisany',
+        draftNote:'Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
         order:'Zamówienie', pickup:'odbiór', refreshStatus:'Odśwież status', inStock:'dostępne', nothing:'Na razie nic nie ma na stanie.',
         st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_rejected:'Anulowane', loc:'pl-PL' },
   en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
         available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
-        selected:'selected', send:'Send order', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
+        selected:'selected', send:'Send order', saving:'saving…', saved:'✓ selection saved',
+        draftNote:'Your selection is saved automatically – you can open the link again later and add more. We only receive the order after you tap “Send order”.', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
         order:'Order', pickup:'pickup', refreshStatus:'Refresh status', inStock:'available', nothing:'Nothing in stock right now.',
         st_pending:'Waiting for approval', st_approved:'Approved', st_rejected:'Cancelled', loc:'en-GB' }
 };
@@ -478,6 +482,7 @@ async function enterCode(c, silent) {
   $('codeBtn').disabled = true;
   try {
     const r = await rpc('mag_code_login', { p_code: c });
+    if (code !== r.code) { cart = {}; cartLoaded = false; }
     code = r.code; canOrder = r.can_order; codeInfo = r;
     store.set('vape-code', code);
     langAllowed = r.warehouse !== 'PL';
@@ -509,6 +514,14 @@ async function loadShop() {
   $('shopBlock').classList.toggle('hide', !canOrder);
   if (!canOrder) { $('cartBar').classList.add('hide'); return; }
   products = await rpc('mag_products', { p_code: code });
+  if (!cartLoaded) {
+    cartLoaded = true;
+    try {
+      const d = await rpc('mag_cart_get', { p_code: code });
+      (d.items || []).forEach(i => { cart[i.id] = i.qty; });
+      if (d.pickup && !$('cPickup').value) $('cPickup').value = d.pickup;
+    } catch (e) {}
+  }
   Object.keys(cart).forEach(id => { const p = products.find(x => x.id == id); if (!p) delete cart[id]; else if (cart[id] > p.available) cart[id] = p.available; });
   renderProducts();
 }
@@ -533,7 +546,25 @@ function chg(id, d) {
   cart[id] = Math.max(0, Math.min(p.available, (cart[id] || 0) + d));
   if (!cart[id]) delete cart[id];
   renderProducts();
+  saveCartSoon();
 }
+// szkic wyboru na serwerze: można wrócić później z tego samego linku (także z innego telefonu)
+let cartLoaded = false, cartTimer = null;
+function saveCartSoon() {
+  if (!code || !canOrder) return;
+  $('cartSaved').textContent = t('saving');
+  clearTimeout(cartTimer);
+  cartTimer = setTimeout(saveCartNow, 700);
+}
+async function saveCartNow() {
+  clearTimeout(cartTimer); cartTimer = null;
+  if (!code || !canOrder) return;
+  try {
+    await rpc('mag_cart_save', { p_code: code, p_items: Object.entries(cart).map(([id, qty]) => ({ id: +id, qty })), p_pickup: $('cPickup').value });
+    $('cartSaved').textContent = t('saved');
+  } catch (e) { $('cartSaved').textContent = ''; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cartTimer) saveCartNow(); });
 
 async function placeOrder() {
   $('orderErr').textContent = '';
@@ -543,7 +574,8 @@ async function placeOrder() {
   $('orderBtn').disabled = true;
   try {
     await rpc('mag_place_order', { p_code: code, p_pickup: pickup, p_message: '', p_items: items });
-    cart = {}; $('cPickup').value = '';
+    clearTimeout(cartTimer); cartTimer = null;
+    cart = {}; $('cPickup').value = ''; $('cartSaved').textContent = '';
     const r = await rpc('mag_code_login', { p_code: code });
     canOrder = r.can_order;
     await loadShop();
@@ -1355,6 +1387,8 @@ async function demoRpc(fn, a) {
   switch (fn) {
     case 'mag_code_login': return { code:c.code, name:c.label, warehouse:c.warehouse || 'NO', expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
     case 'mag_products': return dSort(D.products.filter(p => p.active && p.warehouse === (c.warehouse || 'NO'))).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
+    case 'mag_cart_get': return (D.carts || {})[c.code] || { items: [], pickup: '' };
+    case 'mag_cart_save': { if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.'); D.carts = D.carts || {}; D.carts[c.code] = { items: a.p_items, pickup: a.p_pickup }; return { ok: true }; }
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, pickup:o.pickup, items:o.items }));
     case 'mag_place_order': {
       if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.');
@@ -1362,7 +1396,7 @@ async function demoRpc(fn, a) {
         if (i.qty > p.stock - dReserved(p.id)) fail('Za mało sztuk: ' + p.flavor);
         return { product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }; });
       D.orders.push({ id:++D.seq, code_id:c.id, customer_id:c.customer_id, code_text:c.code, warehouse:c.warehouse || 'NO', customer_name:c.label || ('Kod ' + c.code), pickup:a.p_pickup, message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
-      c.used_at = new Date().toISOString(); return { order_id:D.seq };
+      c.used_at = new Date().toISOString(); if (D.carts) delete D.carts[c.code]; return { order_id:D.seq };
     }
     case 'mag_admin_check': return true;
     case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status)
@@ -1483,8 +1517,9 @@ async function demoRpc(fn, a) {
 /* ================== START ================== */
 $('codeBtn').onclick = () => enterCode($('codeIn').value);
 $('codeIn').onkeydown = e => { if (e.key === 'Enter') enterCode($('codeIn').value); };
-$('logoutCode').onclick = () => { store.del('vape-code'); code = null; codeInfo = null; cart = {}; $('codeIn').value = ''; langAllowed = true; lang = store.get('vape-lang') || detectLang(); applyLang(); show('vCode'); };
+$('logoutCode').onclick = () => { if (cartTimer) saveCartNow(); store.del('vape-code'); code = null; codeInfo = null; cart = {}; cartLoaded = false; $('codeIn').value = ''; langAllowed = true; lang = store.get('vape-lang') || detectLang(); applyLang(); show('vCode'); };
 $('orderBtn').onclick = placeOrder;
+$('cPickup').oninput = saveCartSoon;
 document.querySelectorAll('#authSeg button').forEach(b => b.onclick = () => authMode(b.dataset.m));
 $('loginBtn').onclick = login;
 $('aPass').onkeydown = e => { if (e.key === 'Enter') login(); };
