@@ -308,7 +308,7 @@
           <div><label for="dBox">Sztuk w pudełku</label><input id="dBox" type="number" min="1" inputmode="numeric"></div>
           <div><label for="dOrder">Min. zamówienie (szt.)</label><input id="dOrder" type="number" min="1" inputmode="numeric"></div>
         </div>
-        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. „Czas zamówić” pokazuje się dopiero, gdy dla modelu uzbiera się minimalne zamówienie.</p>
+        <p class="mut" style="margin-bottom:0">Liczę stan minus sztuki zarezerwowane w czekających zamówieniach. Smak, którego zostało tyle co próg albo mniej, dostaje tyle pudełek, żeby dojść do stanu docelowego. Najpierw liczą się smaki, których nie ma druga firma; smaki, które druga firma ma na stanie, są dobierane tylko do dopełnienia minimalnego zamówienia. „Czas zamówić” pokazuje się dopiero, gdy uzbiera się minimalne zamówienie.</p>
       </div>
     </div>
 
@@ -365,7 +365,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.3 · 10.12.2026
+    Vape · wersja 4.4 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1270,25 +1270,39 @@ async function toggleBell() {
 /* --- dostawy (tylko właściciel) --- */
 const dRule = () => ({
   low: Math.max(0, parseInt(store.get('vape-dlow') || '5', 10)),
-  min: Math.max(1, parseInt(store.get('vape-dtarget') || '15', 10)),
+  min: Math.max(1, parseInt(store.get('vape-dtarget2') || '10', 10)),
   box: Math.max(1, parseInt(store.get('vape-dbox') || '10', 10)),
   order: Math.max(1, parseInt(store.get('vape-dorder') || '50', 10)) });
 let delivWh = 'PL';
+const flavorKey = f => String(f || '').toLowerCase().replace(/[^a-z0-9ąćęłńóśźż]/g, '');
+// smaki poniżej progu; najpierw te, których NIE ma w innej firmie. Smaki, które inna firma ma na stanie,
+// dobieramy tylko wtedy, gdy trzeba dopełnić minimalne zamówienie.
 function planDeliveries(list, wh) {
   const r = dRule(), models = {};
-  list.filter(p => p.active !== false && (p.warehouse || 'NO') === wh).forEach(p => {
-    const avail = p.stock - (p.reserved || 0);
-    const m = models[p.name] = models[p.name] || { name: p.name, lines: [], boxes: 0, flavors: 0 };
+  const items = list.filter(p => p.active !== false && (p.warehouse || 'NO') === wh)
+    .map(p => ({ ...p, avail: p.stock - (p.reserved || 0), key: flavorKey(p.flavor) }));
+  items.forEach(p => {
+    const m = models[p.name] = models[p.name] || { name: p.name, flavors: 0, prio: [], shared: [] };
     m.flavors++;
-    if (avail <= r.low && avail < r.min) {
-      const boxes = Math.ceil((r.min - avail) / r.box);
-      m.lines.push({ flavor: p.flavor, avail, boxes });
-      m.boxes += boxes;
-    }
+    if (p.avail > r.low || p.avail >= r.min) return;
+    const boxes = Math.ceil((r.min - p.avail) / r.box);
+    const other = items.find(o => o.name !== p.name && o.key === p.key && o.avail > r.low);
+    const line = { flavor: p.flavor, avail: p.avail, boxes, other: other ? { name: other.name, avail: other.avail } : null };
+    (other ? m.shared : m.prio).push(line);
   });
-  return Object.values(models).map(m => ({ ...m, pieces: m.boxes * r.box, ready: m.boxes * r.box >= r.order,
-    lines: m.lines.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor)) }))
-    .sort((a, b) => b.ready - a.ready || b.pieces - a.pieces);
+  return Object.values(models).map(m => {
+    m.prio.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor));
+    m.shared.sort((a, b) => a.avail - b.avail || a.flavor.localeCompare(b.flavor));
+    const lines = m.prio.map(l => ({ ...l, kind: 'prio' }));
+    let boxes = lines.reduce((a, l) => a + l.boxes, 0);
+    const skipped = [];
+    m.shared.forEach(l => {
+      if (boxes * r.box < r.order) { lines.push({ ...l, kind: 'fill' }); boxes += l.boxes; }
+      else skipped.push(l);
+    });
+    const needAll = m.prio.length + m.shared.length;
+    return { name: m.name, flavors: m.flavors, lines, skipped, boxes, pieces: boxes * r.box, ready: boxes * r.box >= r.order, needAll };
+  }).sort((a, b) => b.ready - a.ready || b.pieces - a.pieces);
 }
 async function loadDeliveries() {
   try { stockAll = await rpc('mag_admin_products'); } catch (e) { $('dList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
@@ -1305,20 +1319,21 @@ function renderDeliveries() {
     <div class="card" style="border-color:#1f5a3a">
       <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ Czas zamówić</h2><span class="badge b-approved" style="flex:0">${m.boxes} × ${r.box} = ${m.pieces} szt.</span></div>
       <h3>${esc(m.name)}</h3>
-      ${m.lines.map(l => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}</div>
-        <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}</div></div>
+      ${m.lines.map(l => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}${l.kind === 'fill' ? ' <span class="badge" style="margin-left:4px">dopełnienie</span>' : ''}</div>
+        <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}${l.other ? ` · w ${esc(l.other.name)}: ${l.other.avail} szt.` : ''}</div></div>
         <b style="white-space:nowrap">${l.boxes} × ${r.box} <span class="mut" style="font-weight:400">= ${l.boxes * r.box} szt.</span></b></div>`).join('')}
+      ${m.skipped.length ? `<div class="mut" style="margin-top:10px">Pominięte, bo ten smak jest w innej firmie: ${m.skipped.map(l => `${esc(l.flavor)} (${esc(l.other.name)}: ${l.other.avail} szt.)`).join(', ')}</div>` : ''}
       <button class="ghost full" style="margin-top:10px" onclick="copyDelivery(${i}, this)">📋 Kopiuj listę do zamówienia</button>
     </div>` : `
     <div class="card" style="padding:12px 16px">
       <div class="row"><div class="grow"><b>${esc(m.name)}</b>
-        <div class="mut">${m.boxes ? `Na razie za mało na zamówienie: ${m.pieces} z ${r.order} szt. (${m.lines.map(l => esc(l.flavor)).join(', ')})` : `Żaden smak nie spadł do ${r.low} szt. 👍`}</div></div></div>
+        <div class="mut">${m.needAll ? `Na razie za mało na zamówienie: ${m.pieces} z ${r.order} szt.${m.lines.length ? ' (' + m.lines.map(l => esc(l.flavor)).join(', ') + ')' : ''}${m.skipped.length ? ' · pominięte (są w innej firmie): ' + m.skipped.map(l => esc(l.flavor)).join(', ') : ''}` : `Żaden smak nie spadł do ${r.low} szt. 👍`}</div></div></div>
     </div>`).join('');
   $('dList').dataset.plan = JSON.stringify(plan);
 }
 function copyDelivery(i, btn) {
   const r = dRule(), m = JSON.parse($('dList').dataset.plan)[i];
-  copy(`${m.name} – ${m.pieces} szt. (${m.boxes} × ${r.box}):\n` + m.lines.map(l => `• ${l.flavor} – ${l.boxes} × ${r.box} = ${l.boxes * r.box} szt.`).join('\n'), btn);
+  copy(`${m.name} – ${m.pieces} szt. (${m.boxes} × ${r.box}):\n` + m.lines.map(l => `• ${l.flavor} – ${l.boxes} × ${r.box} = ${l.boxes * r.box} szt.`).join('\n'), btn);   // najpierw priorytetowe
 }
 function updateDelivBadge() {
   const el = $('delivCnt'); if (!el || role !== 'owner') return;
@@ -1687,7 +1702,7 @@ $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kCust').onchange = custSelChanged;
 document.querySelectorAll('#dWhSeg button').forEach(b => b.onclick = () => { delivWh = b.dataset.wh; store.set('vape-dwh', delivWh); renderDeliveries(); });
-[['dLow', 'vape-dlow'], ['dMin', 'vape-dtarget'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
+[['dLow', 'vape-dlow'], ['dMin', 'vape-dtarget2'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
   const v = parseInt($(id).value, 10); if (v >= 0 && !isNaN(v)) store.set(key, String(v)); renderDeliveries(); });
 $('custSearch').oninput = renderCustomers;
 $('kMsgCopy').onclick = e => copy($('kMsgText').value, e.target);
