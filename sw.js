@@ -1,5 +1,5 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-3.2';
+const CACHE = 'vape-3.3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

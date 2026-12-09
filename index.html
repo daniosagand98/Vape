@@ -326,7 +326,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.2 · 10.12.2026
+    Vape · wersja 3.3 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -746,7 +746,7 @@ async function loadCodes() {
         <div class="info" style="flex:1 1 100%"><div class="row" style="gap:8px"><div class="name grow" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${whTag(c.warehouse)}${esc(c.code)}</div><span class="badge ${st[1]}" style="flex:0">${st[0]}</span></div>
           <div class="mut">${c.label ? '<b style="color:var(--txt)">' + esc(c.label) + '</b> · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
         <div class="row" style="flex:1 1 100%;gap:6px;justify-content:flex-end">
-          ${active ? `<button class="ghost sm" style="flex:0" onclick="msgForCode(${c.id})">✉️ Wiadomość</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
+          ${active ? `<button class="ghost sm" style="flex:0;white-space:nowrap" title="Gotowa wiadomość do wysłania klientowi" onclick="msgForCode(${c.id})">✉️ Wyślij klientowi</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
           <button class="ghost sm" style="flex:0" title="Usuń kod" onclick="deleteCodes([${c.id}])">🗑</button>
         </div>
       </div>`;
