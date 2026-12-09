@@ -188,13 +188,8 @@
 
     <div id="tOrders">
       <div class="row" style="margin-bottom:12px">
-        <select id="oFilter">
-          <option value="pending">Do zatwierdzenia</option>
-          <option value="approved">Zatwierdzone</option>
-          <option value="rejected">Anulowane</option>
-          <option value="">Wszystkie</option>
-        </select>
-        <button class="ghost" style="flex:0" id="oRefresh">Odśwież</button>
+        <div class="mut grow" id="oSummary"></div>
+        <button class="ghost sm" style="flex:0" id="oRefresh">Odśwież</button>
       </div>
       <div id="orderList"></div>
     </div>
@@ -301,7 +296,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 1.7 · 09.12.2026
+    Vape · wersja 1.8 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -557,16 +552,19 @@ function tab(t) {
 let ordersCache = [], editing = null, editProducts = [];
 async function loadOrders() {
   if (editing) return;   // nie kasuj trwającej edycji
-  const f = $('oFilter').value || null;
   try {
-    ordersCache = await api('mag_admin_orders', { p_status: f });
+    const list = await api('mag_admin_orders', { p_status: null });
+    // jedna lista: najpierw czekające, potem reszta — najnowsze na górze
+    ordersCache = list.slice().sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
     renderOrders();
-    updatePendingCount(f === 'pending' ? ordersCache.length : null);
+    const pend = ordersCache.filter(o => o.status === 'pending').length;
+    $('oSummary').textContent = ordersCache.length ? `Czeka: ${pend} · wszystkich: ${ordersCache.length}` : '';
+    updatePendingCount(pend);
   } catch (e) { $('orderList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function renderOrders() {
   $('orderList').innerHTML = ordersCache.length ? ordersCache.map(o => editing && editing.id === o.id ? editorHtml(o) : `
-    <div class="order">
+    <div class="order" style="${o.status === 'pending' ? '' : 'opacity:.72'}">
       <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
@@ -1061,7 +1059,6 @@ $('totpBtn').onclick = verifyTotp;
 $('aTotp').onkeydown = e => { if (e.key === 'Enter') verifyTotp(); };
 $('regBtn').onclick = register;
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-$('oFilter').onchange = () => { editing = null; loadOrders(); };
 $('oRefresh').onclick = loadOrders;
 $('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
 $('kGen').onclick = genCode;
