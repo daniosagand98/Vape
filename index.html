@@ -301,7 +301,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 1.6 · 09.12.2026
+    Vape · wersja 1.7 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -802,11 +802,12 @@ async function openOper(tok) {
     role = 'op'; opToken = tok;
     const r = await rpc('mag_op_products', { p_token: tok });
     opAll = r.products; fillModels(opAll);
-    $('hdrRight').innerHTML = `<div class="row" style="gap:8px"><span class="mut">${esc(r.username)}</span>
+    $('hdrRight').innerHTML = `<div class="row" style="gap:8px"><button class="ghost sm" id="opName" style="flex:0;white-space:nowrap" title="Zmień nazwę">👤 ${esc(r.username)}</button>
       <button class="ghost iconbtn" id="bellBtn" title="Powiadomienia" aria-label="Powiadomienia">🔕</button>
       <button class="ghost sm" id="logoutOp">Wyloguj</button></div>`;
     $('bellBtn').onclick = toggleBell; updateBell();
     $('logoutOp').onclick = async () => { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); location.reload(); };
+    $('opName').onclick = renameOp;
     show('vAdmin'); tab('orders'); renderOp();
   } catch (e) {
     role = 'owner';
@@ -818,11 +819,37 @@ async function reloadOp() {
   try { const r = await rpc('mag_op_products', { p_token: opToken || 'demo-op' }); opAll = r.products; fillModels(opAll); renderOp(); }
   catch (e) { $('opList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
+async function renameOp() {
+  let n = null;
+  try { n = prompt('Nowa nazwa (używasz jej też do logowania).\nLitery bez polskich znaków, cyfry, . _ -', ''); } catch (e) {}
+  if (!n || !n.trim()) return;
+  try {
+    const r = await rpc('mag_op_rename', { p_token: opToken || 'demo-op', p_new: n });
+    $('opName').textContent = '👤 ' + r.username;
+    alertSafe('Nazwa zmieniona na „' + r.username + '”. Loguj się teraz tą nazwą.');
+  } catch (e) { alertSafe(e.message); }
+}
+let opEditId = null;
+function opEdit(id) { opEditId = id; renderOp(); const f = $('en' + id); if (f) f.focus(); }
+async function opSaveName(id) {
+  try {
+    await rpc('mag_op_edit_product', { p_token: opToken || 'demo-op', p_id: id, p_name: $('en' + id).value, p_flavor: $('ef' + id).value });
+    opEditId = null; reloadOp();
+  } catch (e) { alertSafe(e.message); }
+}
 function renderOp() {
   const list = sortList(opAll.filter(p => match(p, $('opSearch').value)));
-  const row = p => `
+  const row = p => p.id === opEditId ? `
+    <div class="item" style="flex-wrap:wrap">
+      <input id="en${p.id}" value="${esc(p.name)}" maxlength="100" placeholder="Model" style="flex:1 1 140px">
+      <input id="ef${p.id}" value="${esc(p.flavor)}" maxlength="100" placeholder="Smak" style="flex:1 1 140px">
+      <div class="row" style="flex:1 1 100%;justify-content:flex-end;gap:6px">
+        <button class="ghost sm" style="flex:0" onclick="opEditId=null;renderOp()">Wróć</button>
+        <button class="ok sm" style="flex:0" onclick="opSaveName(${p.id})">Zapisz nazwę</button>
+      </div>
+    </div>` : `
     <div class="item ${p.stock === 0 ? 'zero' : ''}">
-      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+      <div class="info"><div class="name">${esc(p.flavor || p.name)} <button class="ghost sm" style="padding:2px 7px;font-size:12px;margin-left:4px" title="Zmień nazwę" onclick="opEdit(${p.id})">✎</button></div>
         <div class="mut">${sortMode === 'model' ? '' : esc(p.name) + ' · '}na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}</div></div>
       <div class="stepper">
         <button onclick="opAdj(${p.id},-1)" aria-label="wydaj">−</button>
@@ -1007,6 +1034,8 @@ async function demoRpc(fn, a) {
     case 'mag_op_register': D.accounts.push({ id:++D.seq, username:String(a.p_user).toLowerCase(), role:'pending', created_at:new Date().toISOString() }); return { ok:true };
     case 'mag_op_login': fail('W podglądzie użyj linku „panel operatora” na górze.');
     case 'mag_op_logout': return null;
+    case 'mag_op_rename': return { username: String(a.p_new).trim().toLowerCase() };
+    case 'mag_op_edit_product': Object.assign(D.products.find(x => x.id === a.p_id), { name: a.p_name.trim(), flavor: (a.p_flavor || '').trim() }); return null;
     case 'mag_op_products': return { username:'ola', products:dSort(D.products.filter(p => p.active)).map(p => ({ ...p, reserved:dReserved(p.id) })) };
     case 'mag_op_adjust': {
       const p = D.products.find(x => x.id === a.p_id);
