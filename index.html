@@ -98,6 +98,8 @@
   .menu .cnt{margin-left:auto}
   .prod{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .15s;border-radius:10px}
   .prod.pressing{background:var(--card2)}
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .iconbtn.spin{animation:spin .8s linear infinite}
   .iconbtn{position:relative;width:40px;height:36px;padding:0;font-size:18px;line-height:1}
   .iconbtn.on{border-color:var(--acc);color:var(--acc)}
   .iconbtn .cnt{position:absolute;top:-6px;right:-6px;margin:0}
@@ -198,7 +200,6 @@
     <div id="tOrders">
       <div class="row" style="margin-bottom:12px">
         <div class="mut grow" id="oSummary"></div>
-        <button class="ghost sm" style="flex:0" id="oRefresh">Odśwież</button>
       </div>
       <div id="orderList"></div>
     </div>
@@ -206,8 +207,15 @@
     <div id="tCodes" class="hide">
       <div class="card">
         <h2>Nowy kod</h2>
-        <label for="kLabel">Imię osoby (pokaże się przy jej zamówieniu)</label>
-        <input id="kLabel" maxlength="60" placeholder="np. Marek">
+        <label for="kCust">Klient</label>
+        <select id="kCust"><option value="">➕ Nowy klient</option></select>
+        <div id="kNewBox">
+          <div class="row">
+            <div><label for="kLabel">Imię (widzi klient)</label><input id="kLabel" maxlength="60" placeholder="np. Marek"></div>
+            <div><label for="kNick">Ksywka (tylko dla nas)</label><input id="kNick" maxlength="60" placeholder="np. Marek z pracy"></div>
+          </div>
+        </div>
+        <div id="kCustInfo" class="mut hide" style="margin-top:6px"></div>
         <label for="kTime">Ważny przez</label>
         <div class="row">
           <select id="kTime">
@@ -284,6 +292,15 @@
       </div>
     </div>
 
+    <div id="tCustomers" class="hide">
+      <div class="card" id="custListCard">
+        <h2>Klienci</h2>
+        <input id="custSearch" placeholder="Szukaj (imię, ksywka, notatka…)" style="margin-bottom:8px">
+        <div id="custList"></div>
+      </div>
+      <div class="card hide" id="custDetailCard"></div>
+    </div>
+
     <div id="tAdmin" class="hide">
       <div class="card" id="accCard">
         <h2>Konta operatorów</h2>
@@ -329,7 +346,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.6 · 10.12.2026
+    Vape · wersja 3.7 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -632,7 +649,8 @@ function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   editing = null; prodEditId = null;
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
-  ['tOrders','tCodes','tStock','tAdmin','tOpStock'].forEach(x => $(x).classList.toggle('hide', x !== panel));
+  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers'].forEach(x => $(x).classList.toggle('hide', x !== panel));
+  curTab = t;
   $('accCard').classList.toggle('hide', t !== 'accounts');
   $('logCard').classList.toggle('hide', t !== 'history');
   if (t !== 'stock') closeAdd();
@@ -641,6 +659,8 @@ function tab(t) {
   if (t === 'stock') refreshStock();
   if (t === 'accounts') loadAccounts();
   if (t === 'history') loadLog();
+  if (t === 'customers') { custDetail = null; loadCustomers(); }
+  if (t === 'codes') loadCustomerSelect();
 }
 
 let ordersCache = [], editing = null, editProducts = [];
@@ -660,7 +680,7 @@ async function loadOrders() {
 function renderOrders() {
   $('orderList').innerHTML = ordersCache.length ? ordersCache.map(o => editing && editing.id === o.id ? editorHtml(o) : `
     <div class="order" style="${o.status === 'pending' ? '' : 'opacity:.72'}">
-      <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
+      <div class="row"><b class="grow">${esc(o.customer_name)}${nickTag(o.customer_nick, o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
         ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
@@ -763,10 +783,11 @@ async function genCode() {
   $('kErr').textContent = '';
   const h = $('kTime').value === 'custom' ? parseFloat($('kCustom').value) : parseFloat($('kTime').value);
   if (!h || h <= 0) { $('kErr').textContent = 'Podaj liczbę godzin.'; return; }
-  if (!$('kLabel').value.trim()) { $('kErr').textContent = 'Wpisz imię osoby.'; $('kLabel').focus(); return; }
+  const custId = $('kCust').value ? +$('kCust').value : null;
+  if (!custId && !$('kLabel').value.trim()) { $('kErr').textContent = 'Wpisz imię klienta.'; $('kLabel').focus(); return; }
   $('kGen').disabled = true;
   try {
-    const args = { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked };
+    const args = { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked, p_customer_id: custId, p_nick: $('kNick').value };
     if (role === 'owner') args.p_warehouse = codeWh;
     const r = await api('mag_admin_create_code', args);
     lastCode = { ...r, hours: h };
@@ -774,7 +795,8 @@ async function genCode() {
     $('kCode').textContent = r.code;
     $('kExp').textContent = whTag(r.warehouse) + 'Ważny do ' + fmt(r.expires_at) + (r.one_time ? ' · jednorazowy' : '');
     $('kOut').classList.remove('hide');
-    $('kLabel').value = '';
+    $('kLabel').value = ''; $('kNick').value = '';
+    await loadCustomerSelect(r.customer_id);
     loadCodes();
   } catch (e) { $('kErr').textContent = e.message; }
   finally { $('kGen').disabled = false; }
@@ -799,7 +821,7 @@ async function loadCodes() {
       const active = st[0] === 'Aktywny';
       return `<div class="item" style="flex-wrap:wrap">
         <div class="info" style="flex:1 1 100%"><div class="row" style="gap:8px"><div class="name grow" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${whTag(c.warehouse)}${esc(c.code)}</div><span class="badge ${st[1]}" style="flex:0">${st[0]}</span></div>
-          <div class="mut">${c.label ? '<b style="color:var(--txt)">' + esc(c.label) + '</b> · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
+          <div class="mut">${c.label ? '<b style="color:var(--txt)">' + esc(c.label) + '</b>' + nickTag(c.nick, c.label) + ' · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
         <div class="row" style="flex:1 1 100%;gap:6px;justify-content:flex-end">
           ${active ? `<button class="ghost sm" style="flex:0;white-space:nowrap" title="Gotowa wiadomość do wysłania klientowi" onclick="msgForCode(${c.id})">✉️ Wyślij klientowi</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
           <button class="ghost sm" style="flex:0" title="Usuń kod" onclick="deleteCodes([${c.id}])">🗑</button>
@@ -1129,12 +1151,122 @@ async function toggleBell() {
   updateBell();
 }
 
+/* --- klienci --- */
+let curTab = 'orders', custAll = [], custDetail = null;
+const nickTag = (nick, name) => nick && nick !== name ? ` <span class="mut" style="font-weight:400">(${esc(nick)})</span>` : '';
+async function loadCustomerSelect(selectId) {
+  try { custAll = await api('mag_admin_customers'); } catch (e) { return; }
+  const sel = $('kCust'), keep = selectId !== undefined ? String(selectId || '') : sel.value;
+  sel.innerHTML = '<option value="">➕ Nowy klient</option>' + custAll.map(k =>
+    `<option value="${k.id}">${esc(k.nick || k.name)}${k.nick && k.nick !== k.name ? ' — ' + esc(k.name) : ''}${role === 'owner' ? ' ' + WH_FLAG[k.warehouse] : ''}</option>`).join('');
+  sel.value = custAll.some(k => String(k.id) === keep) ? keep : '';
+  custSelChanged();
+}
+function custSelChanged() {
+  const k = custAll.find(x => String(x.id) === $('kCust').value);
+  $('kNewBox').classList.toggle('hide', !!k);
+  $('kCustInfo').classList.toggle('hide', !k);
+  if (k) $('kCustInfo').innerHTML = `Klient zobaczy imię: <b style="color:var(--txt)">${esc(k.name)}</b> · zamówień: ${k.orders} · kodów: ${k.codes}`;
+}
+async function loadCustomers() {
+  try { custAll = await api('mag_admin_customers'); renderCustomers(); }
+  catch (e) { $('custList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function renderCustomers() {
+  $('custListCard').classList.toggle('hide', !!custDetail);
+  $('custDetailCard').classList.toggle('hide', !custDetail);
+  if (custDetail) return renderCustomerDetail();
+  const q = $('custSearch').value.trim().toLowerCase();
+  const list = custAll.filter(k => !q || (k.name + ' ' + k.nick + ' ' + k.note).toLowerCase().includes(q));
+  $('custList').innerHTML = list.length ? list.map(k => `
+    <div class="item" style="cursor:pointer" onclick="openCustomer(${k.id})">
+      <div class="info"><div class="name">${esc(k.nick || k.name)} ${role === 'owner' ? WH_FLAG[k.warehouse] : ''}</div>
+        <div class="mut">${[k.nick && k.nick !== k.name ? 'widzi imię: ' + esc(k.name) : '', k.last_at ? 'ostatnio ' + fmt(k.last_at) : ''].filter(Boolean).join(' · ')}</div></div>
+      <div style="text-align:right;flex:0 0 auto">
+        <div><b>${k.pieces}</b> <span class="mut">szt.</span></div>
+        <div class="mut" style="font-size:12px">${k.approved}/${k.orders} zam. · ${k.codes} kod.</div>
+      </div>
+    </div>`).join('') : '<p class="mut">Brak klientów. Klient tworzy się sam przy generowaniu kodu.</p>';
+}
+async function openCustomer(id) {
+  try { custDetail = await api('mag_admin_customer', { p_id: id }); renderCustomers(); window.scrollTo({ top: 0 }); }
+  catch (e) { alertSafe(e.message); }
+}
+function renderCustomerDetail() {
+  const d = custDetail, k = d.customer;
+  const appr = d.orders.filter(o => o.status === 'approved');
+  const pieces = appr.reduce((a, o) => a + (o.items || []).reduce((b, i) => b + i.qty, 0), 0);
+  $('custDetailCard').innerHTML = `
+    <div class="row" style="margin-bottom:6px"><button class="ghost sm" style="flex:0;white-space:nowrap" onclick="custDetail=null;loadCustomers()">← Klienci</button>
+      <span class="grow"></span>${role === 'owner' ? `<button class="ghost sm" style="flex:0" onclick="deleteCustomer(${k.id})">🗑</button>` : ''}</div>
+    <h2 style="margin-top:6px">${esc(k.nick || k.name)} ${role === 'owner' ? WH_FLAG[k.warehouse] : ''}</h2>
+    <div class="row" style="gap:8px;text-align:center;margin:8px 0 4px">
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:20px;font-weight:700">${pieces}</div><div class="mut">sztuk</div></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:20px;font-weight:700">${appr.length}<span class="mut" style="font-size:14px">/${d.orders.length}</span></div><div class="mut">zamówień</div></div>
+      <div class="card" style="margin:0;padding:10px"><div style="font-size:20px;font-weight:700">${d.codes.length}</div><div class="mut">kodów</div></div>
+    </div>
+    <div class="mut" style="font-size:12px">Liczone są zatwierdzone zamówienia. Klient od ${fmt(k.created_at)} · dodał: ${esc(k.created_by)}</div>
+    <div class="row" style="margin-top:6px">
+      <div><label for="cuName">Imię (widzi klient)</label><input id="cuName" maxlength="60" value="${esc(k.name)}"></div>
+      <div><label for="cuNick">Ksywka (tylko dla nas)</label><input id="cuNick" maxlength="60" value="${esc(k.nick)}"></div>
+    </div>
+    <label for="cuNote">Notatka (tylko dla nas)</label><textarea id="cuNote" maxlength="500" style="min-height:60px">${esc(k.note)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="ok" onclick="saveCustomer(${k.id})">Zapisz</button>
+      <button class="ghost" onclick="newCodeFor(${k.id})">🔑 Nowy kod dla klienta</button></div>
+    ${d.top.length ? `<h3>Najczęściej bierze</h3>${d.top.map(t => `<div class="item"><div class="info"><div class="name">${esc(t.flavor)}</div><div class="mut">${esc(t.name)}</div></div><b>${t.qty} szt.</b></div>`).join('')}` : ''}
+    <h3>Zamówienia</h3>
+    ${d.orders.length ? d.orders.map(o => `<div class="order" style="${o.status === 'pending' ? '' : 'opacity:.8'}">
+        <div class="row"><b class="grow">#${o.id} · ${fmt(o.created_at)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
+        <ul>${(o.items || []).map(i => `<li>${esc(i.flavor || i.name)} <span class="mut">(${esc(i.name)})</span> × <b>${i.qty}</b></li>`).join('')}</ul>
+        ${o.decided_by ? `<div class="mut">obsłużył: ${esc(o.decided_by)}</div>` : ''}</div>`).join('') : '<p class="mut">Jeszcze nic nie zamówił.</p>'}
+    <h3>Kody</h3>
+    ${d.codes.map(c => `<div class="log"><span style="font-family:ui-monospace,Menlo,monospace">${esc(c.code)}</span>
+        <div class="grow mut">${fmt(c.created_at)} · ${esc(c.created_by)}${c.used_at ? ' · wykorzystany' : c.revoked ? ' · unieważniony' : new Date(c.expires_at) < new Date() ? ' · wygasł' : ' · aktywny'}</div></div>`).join('') || '<p class="mut">Brak kodów.</p>'}`;
+}
+async function saveCustomer(id) {
+  try {
+    await api('mag_admin_save_customer', { p_id: id, p_name: $('cuName').value, p_nick: $('cuNick').value, p_note: $('cuNote').value });
+    custDetail = await api('mag_admin_customer', { p_id: id }); renderCustomers();
+    alertSafe('Zapisano ✅');
+  } catch (e) { alertSafe(e.message); }
+}
+async function deleteCustomer(id) {
+  if (!confirmSafe('Usunąć klienta? Jego zamówienia i kody zostaną, tylko bez przypisania.')) return;
+  try { await api('mag_admin_delete_customer', { p_id: id }); custDetail = null; loadCustomers(); } catch (e) { alertSafe(e.message); }
+}
+async function newCodeFor(id) {
+  tab('codes');
+  await loadCustomerSelect(id);
+  $('tCodes').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ⟳ odśwież to, co jest na ekranie
+async function refreshNow() {
+  const b = $('refreshBtn'); if (!b) return;
+  if (editing && !confirmSafe('Masz otwartą edycję zamówienia. Odświeżyć i porzucić zmiany?')) return;
+  editing = null;
+  b.disabled = true; b.classList.add('spin');
+  const jobs = [updatePendingCount(null)];
+  if (curTab === 'orders') jobs.push(loadOrders());
+  if (curTab === 'codes') jobs.push(loadCodes(), loadCustomerSelect());
+  if (curTab === 'stock') jobs.push(refreshStock());
+  if (curTab === 'customers') jobs.push(custDetail ? openCustomer(custDetail.customer.id) : loadCustomers());
+  if (curTab === 'history') jobs.push(loadLog());
+  if (curTab === 'accounts') jobs.push(loadAccounts());
+  await Promise.allSettled(jobs);
+  await new Promise(r => setTimeout(r, 300));
+  b.disabled = false; b.classList.remove('spin');
+  b.textContent = '✓'; setTimeout(() => { b.textContent = '⟳'; }, 1200);
+}
+
 /* --- menu w prawym górnym rogu --- */
 function buildMenu(isOwner, username) {
-  $('hdrRight').innerHTML = `<div style="position:relative">
+  $('hdrRight').innerHTML = `<div style="position:relative;display:flex;gap:8px">
+    <button class="ghost iconbtn" id="refreshBtn" aria-label="Odśwież" title="Odśwież">⟳</button>
     <button class="ghost iconbtn" id="menuBtn" aria-label="Menu">☰<span id="menuCnt" class="cnt hide"></span></button>
     <div class="menu hide" id="menu">
       <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
+      <button data-act="customers">🧑 Klienci</button>
       <button data-act="add">➕ Dodaj produkt</button>
       <button data-act="bell" id="bellBtn">🔕 Włącz powiadomienia</button>
       ${isOwner ? `<button data-act="accounts">👥 Konta operatorów <span id="accCnt" class="cnt hide"></span></button>
@@ -1143,6 +1275,7 @@ function buildMenu(isOwner, username) {
       ${DEMO ? '' : '<button data-act="logout">🚪 Wyloguj</button>'}
     </div></div>`;
   $('menuBtn').onclick = e => { e.stopPropagation(); $('menu').classList.toggle('hide'); };
+  $('refreshBtn').onclick = refreshNow;
   $('menu').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('menu').classList.add('hide'); menuAct(b.dataset.act); };
 }
 document.addEventListener('click', e => { const m = $('menu'); if (m && !m.classList.contains('hide') && !m.contains(e.target)) m.classList.add('hide'); });
@@ -1150,6 +1283,7 @@ function menuAct(a) {
   if (a === 'add') openAdd();
   else if (a === 'bell') toggleBell();
   else if (a === 'accounts') tab('accounts');
+  else if (a === 'customers') tab('customers');
   else if (a === 'history') tab('history');
   else if (a === 'rename') renameOp();
   else if (a === 'logout') logout();
@@ -1203,8 +1337,12 @@ const D = {
            { id:2, code_id:2, code_text:'DEMOPL', warehouse:'PL', customer_name:'Ania', pickup:'sobota', message:'', status:'pending', created_at:new Date(Date.now()-18e5).toISOString(), decided_at:null,
              items:[{ product_id:5, name:'HiFancy Dream 45K', flavor:'Cola Ice', qty:1 }] }],
   accounts: [{ id:1, username:'marek', role:'pending', created_at:new Date().toISOString() }, { id:2, username:'ola', role:'operator', created_at:new Date(Date.now()-864e5*3).toISOString() }],
+  customers: [
+    { id:1, name:'Test', nick:'Test', note:'', warehouse:'NO', created_by:'właściciel', created_at:new Date(Date.now()-864e5*2).toISOString() },
+    { id:2, name:'Ania', nick:'Ania z bloku', note:'Lubi owocowe', warehouse:'PL', created_by:'ola', created_at:new Date(Date.now()-864e5).toISOString() }],
   log: [], seq: 100
 };
+D.codes[0].customer_id = 1; D.codes[1].customer_id = 2; D.orders[0].customer_id = 1; D.orders[1].customer_id = 2;
 function dReserved(pid){ return D.orders.filter(o => o.status === 'pending').flatMap(o => o.items).filter(i => i.product_id === pid).reduce((a,i) => a + i.qty, 0); }
 function dCode(c){ c = String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,''); return D.codes.find(x => x.code === c && !x.revoked && new Date(x.expires_at) > new Date()); }
 function dLog(p, delta, who, reason){ if (delta) D.log.unshift({ product_label:p.name + (p.flavor ? ' – ' + p.flavor : ''), delta, new_stock:p.stock, who, reason, at:new Date().toISOString() }); }
@@ -1212,7 +1350,7 @@ const dSort = l => l.slice().sort((a,b) => a.name.localeCompare(b.name) || a.fla
 async function demoRpc(fn, a) {
   await new Promise(r => setTimeout(r, 120));
   const who = fn.startsWith('mag_op_') ? 'ola' : 'właściciel';
-  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
+  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes|customers|customer|save_customer)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
   const fail = m => { throw new Error(m); };
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
@@ -1225,26 +1363,48 @@ async function demoRpc(fn, a) {
       const items = a.p_items.map(i => { const p = D.products.find(x => x.id === i.id);
         if (i.qty > p.stock - dReserved(p.id)) fail('Za mało sztuk: ' + p.flavor);
         return { product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }; });
-      D.orders.push({ id:++D.seq, code_id:c.id, code_text:c.code, warehouse:c.warehouse || 'NO', customer_name:c.label || ('Kod ' + c.code), pickup:a.p_pickup, message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
+      D.orders.push({ id:++D.seq, code_id:c.id, customer_id:c.customer_id, code_text:c.code, warehouse:c.warehouse || 'NO', customer_name:c.label || ('Kod ' + c.code), pickup:a.p_pickup, message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
       c.used_at = new Date().toISOString(); return { order_id:D.seq };
     }
     case 'mag_admin_check': return true;
     case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status)
       .filter(o => who !== 'ola' || o.warehouse === 'PL').slice().reverse().map(o => {
       const k = D.codes.find(x => x.id === o.code_id) || {};
-      return { ...o, code:o.code_text || k.code, warehouse:o.warehouse || k.warehouse, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+      return { ...o, customer_nick:(D.customers.find(x => x.id === o.customer_id) || {}).nick, code:o.code_text || k.code, warehouse:o.warehouse || k.warehouse, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
     case 'mag_admin_decide_order': {
       const o = D.orders.find(x => x.id === a.p_id);
       if (a.p_approve) { for (const i of o.items) { const p = D.products.find(x => x.id === i.product_id); if (p.stock < i.qty) fail('Za mało na stanie: ' + p.flavor); }
         o.items.forEach(i => { const p = D.products.find(x => x.id === i.product_id); p.stock -= i.qty; dLog(p, -i.qty, who, 'zamówienie #' + o.id + ' (' + o.customer_name + ')'); }); }
       o.status = a.p_approve ? 'approved' : 'rejected'; o.decided_at = new Date().toISOString(); o.decided_by = who; return null;
     }
+    case 'mag_admin_customers': {
+      return D.customers.filter(k => who !== 'ola' || k.warehouse === 'PL').map(k => {
+        const os = D.orders.filter(o => o.customer_id === k.id), ap = os.filter(o => o.status === 'approved');
+        return { ...k, codes: D.codes.filter(c => c.customer_id === k.id).length, orders: os.length, approved: ap.length,
+          pieces: ap.reduce((a, o) => a + o.items.reduce((b, i) => b + i.qty, 0), 0), last_at: (os[os.length - 1] || {}).created_at };
+      });
+    }
+    case 'mag_admin_customer': {
+      const k = D.customers.find(x => x.id === a.p_id) || fail('Nie ma takiego klienta.');
+      const os = D.orders.filter(o => o.customer_id === k.id).slice().reverse(), top = {};
+      os.filter(o => o.status === 'approved').forEach(o => o.items.forEach(i => { const key = i.name + '|' + i.flavor; top[key] = (top[key] || 0) + i.qty; }));
+      return { customer: k, orders: os, codes: D.codes.filter(c => c.customer_id === k.id),
+        top: Object.entries(top).map(([key, qty]) => ({ name: key.split('|')[0], flavor: key.split('|')[1], qty })).sort((x, y) => y.qty - x.qty) };
+    }
+    case 'mag_admin_save_customer': { Object.assign(D.customers.find(x => x.id === a.p_id), { name: a.p_name.trim(), nick: a.p_nick.trim(), note: a.p_note });
+      D.codes.filter(c => c.customer_id === a.p_id).forEach(c => c.label = a.p_name.trim()); return null; }
+    case 'mag_admin_delete_customer': D.customers = D.customers.filter(x => x.id !== a.p_id); return null;
     case 'mag_admin_create_code': {
+      let k = a.p_customer_id ? D.customers.find(x => x.id === a.p_customer_id) : null;
+      if (!k) { if (!String(a.p_label || '').trim()) fail('Wpisz imię klienta.');
+        k = { id: ++D.seq, name: a.p_label.trim(), nick: (a.p_nick || '').trim() || a.p_label.trim(), note: '', warehouse: who === 'ola' ? 'PL' : (a.p_warehouse || 'NO'), created_by: who, created_at: new Date().toISOString() };
+        D.customers.push(k); }
+      a.p_label = k.name;
       const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += al[Math.floor(Math.random()*32)];
-      const r = { id:++D.seq, code:s, label:a.p_label||'', expires_at:new Date(Date.now()+a.p_hours*36e5).toISOString(), one_time:a.p_one_time, used_at:null, revoked:false, created_at:new Date().toISOString(), created_by:who, warehouse: who === 'ola' ? 'PL' : (a.p_warehouse || 'NO') };
+      const r = { id:++D.seq, code:s, label:a.p_label||'', expires_at:new Date(Date.now()+a.p_hours*36e5).toISOString(), one_time:a.p_one_time, used_at:null, revoked:false, created_at:new Date().toISOString(), created_by:who, warehouse: who === 'ola' ? 'PL' : (a.p_warehouse || 'NO'), customer_id:k.id, nick:k.nick };
       D.codes.push(r); return r;
     }
-    case 'mag_admin_codes': return D.codes.filter(k => who !== 'ola' || k.warehouse === 'PL').slice().reverse().map(k => ({ ...k, orders:D.orders.filter(o => o.code_id === k.id).length }));
+    case 'mag_admin_codes': return D.codes.filter(k => who !== 'ola' || k.warehouse === 'PL').slice().reverse().map(k => ({ ...k, nick:(D.customers.find(x => x.id === k.customer_id) || {}).nick, orders:D.orders.filter(o => o.code_id === k.id).length }));
     case 'mag_admin_edit_order': {
       const o = D.orders.find(x => x.id === a.p_id);
       if (o.status !== 'pending') fail('Można edytować tylko zamówienie, które czeka.');
@@ -1334,21 +1494,12 @@ $('totpBtn').onclick = verifyTotp;
 $('aTotp').onkeydown = e => { if (e.key === 'Enter') verifyTotp(); };
 $('regBtn').onclick = register;
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
-$('oRefresh').onclick = async () => {
-  const b = $('oRefresh');
-  if (editing && !confirmSafe('Masz otwartą edycję zamówienia. Odświeżyć i porzucić zmiany?')) return;
-  editing = null;
-  b.disabled = true; b.textContent = 'Odświeżam…';
-  const t0 = Date.now();
-  await loadOrders();
-  await new Promise(r => setTimeout(r, Math.max(0, 400 - (Date.now() - t0))));   // żeby było widać, że coś się stało
-  b.disabled = false; b.textContent = '✓ Odświeżone';
-  setTimeout(() => { b.textContent = 'Odśwież'; }, 1500);
-};
 $('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
 $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
+$('kCust').onchange = custSelChanged;
+$('custSearch').oninput = renderCustomers;
 $('kMsgCopy').onclick = e => copy($('kMsgText').value, e.target);
 document.querySelectorAll('#kMsgLang button').forEach(b => b.onclick = () => { msgLang = b.dataset.ml; if (lastCode) showMsg(lastCode, lastCode.hours); });
 $('kMsgShare').onclick = async () => { try { await navigator.share({ text: $('kMsgText').value }); } catch (e) {} };
