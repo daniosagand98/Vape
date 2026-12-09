@@ -326,7 +326,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.1 · 09.12.2026
+    Vape · wersja 3.2 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -378,12 +378,25 @@ function alertSafe(m){ try { alert(m); } catch(e){ console.warn(m); } }
 let sb = null;
 if (!DEMO) sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'vape-auth' } });
 
+// tylko odczyty ponawiamy automatycznie (zapis mógłby się wykonać dwa razy)
+const READ_ONLY = /^mag_(admin_(orders|codes|products|accounts|activity|stock_log|check)|op_(orders|codes|products)|my_orders|products|code_login)$/;
+const NET_ERR = /Load failed|Failed to fetch|NetworkError|network|fetch/i;
 async function rpc(fn, args = {}) {
   if (DEMO) return demoRpc(fn, args);
-  const { data, error } = await sb.rpc(fn, args);
-  if (error) throw new Error(error.message || 'Błąd połączenia');
-  if (data && typeof data === 'object' && !Array.isArray(data) && data.error) throw new Error(data.error);
-  return data;
+  const tries = READ_ONLY.test(fn) ? 3 : 1;
+  for (let i = 0; i < tries; i++) {
+    let data, error;
+    try { ({ data, error } = await sb.rpc(fn, args)); }
+    catch (e) { error = e; }
+    const msg = error ? String(error.message || error) : '';
+    if (error && NET_ERR.test(msg)) {
+      if (i < tries - 1) { await new Promise(r => setTimeout(r, 700 * (i + 1))); continue; }
+      throw new Error('Brak połączenia z serwerem. Sprawdź internet i naciśnij Odśwież.');
+    }
+    if (error) throw new Error(msg || 'Błąd połączenia');
+    if (data && typeof data === 'object' && !Array.isArray(data) && data.error) throw new Error(data.error);
+    return data;
+  }
 }
 
 // właściciel woła mag_admin_*, operator te same rzeczy przez mag_op_* ze swoim tokenem
