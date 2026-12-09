@@ -96,6 +96,8 @@
   .menu button{display:flex;align-items:center;gap:8px;width:100%;background:transparent;color:var(--txt);text-align:left;padding:11px 10px;border-radius:9px;font-weight:500}
   .menu button:active,.menu button:hover{background:var(--card2)}
   .menu .cnt{margin-left:auto}
+  .prod{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .15s;border-radius:10px}
+  .prod.pressing{background:var(--card2)}
   .iconbtn{position:relative;width:40px;height:36px;padding:0;font-size:18px;line-height:1}
   .iconbtn.on{border-color:var(--acc);color:var(--acc)}
   .iconbtn .cnt{position:absolute;top:-6px;right:-6px;margin:0}
@@ -274,8 +276,8 @@
           <input id="sSearch" placeholder="Szukaj smaku lub modelu…">
           <select id="sSort" class="sortSel" style="flex:0 0 150px"></select>
         </div>
-        <p class="mut">„Zarezerw.” = sztuki w zamówieniach czekających na zatwierdzenie. Zmiany zapisuje przycisk ✓.</p>
-        <div id="stockList" class="ptable"></div>
+        <p class="mut">Wpisz ilość i naciśnij − albo +. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę, stan albo go usunąć.</p>
+        <div id="stockList"></div>
       </div>
     </div>
 
@@ -286,7 +288,12 @@
         <div id="accList"></div>
       </div>
       <div class="card" id="logCard">
-        <h2>Historia zmian stanu</h2>
+        <div class="row" style="margin-bottom:10px"><h2 class="grow" style="margin:0">Historia</h2>
+          <select id="actFilter" style="flex:0 0 150px">
+            <option value="">Wszystko</option><option value="orders">Zamówienia</option><option value="codes">Kody</option>
+            <option value="stock">Magazyn</option><option value="accounts">Konta</option>
+          </select></div>
+        <input id="actWho" placeholder="Szukaj (osoba, kod, smak…)" style="margin-bottom:8px">
         <div id="logList"></div>
       </div>
     </div>
@@ -311,7 +318,7 @@
         <input id="opSearch" placeholder="Szukaj smaku lub modelu…">
         <select id="opSort" class="sortSel" style="flex:0 0 150px"></select>
       </div>
-      <p class="mut">Wpisz ilość w polu i naciśnij − (wydanie) albo + (przyjęcie).</p>
+      <p class="mut">Wpisz ilość i naciśnij − albo +. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę.</p>
       <div id="opList"></div>
     </div>
     </div>
@@ -319,7 +326,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.9 · 09.12.2026
+    Vape · wersja 3.1 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -555,7 +562,7 @@ function openAdmin() {
 
 function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  editing = null;
+  editing = null; prodEditId = null;
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
   ['tOrders','tCodes','tStock','tAdmin','tOpStock'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   $('accCard').classList.toggle('hide', t !== 'accounts');
@@ -805,34 +812,8 @@ function renderStock() {
   const inWh = stockAll.filter(p => (p.warehouse || 'NO') === stockWh);
   fillModels(inWh);
   const list = sortList(inWh.filter(p => match(p, $('sSearch').value)));
-  let html = '', last = null;
-  list.forEach(p => {
-    if (sortMode === 'model' && p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; }
-    html += `<div class="prow ${p.stock === 0 ? 'zero' : ''}" style="${p.active ? '' : 'opacity:.4'}">
-        <input id="n${p.id}" value="${esc(p.name)}" maxlength="100">
-        <input id="f${p.id}" value="${esc(p.flavor)}" maxlength="100">
-        <input id="s${p.id}" class="stock" type="number" min="0" value="${p.stock}">
-        <div class="acts row" style="gap:6px;flex-wrap:nowrap">
-          <span class="mut" style="white-space:nowrap;font-size:12px">${p.reserved ? 'zarezerw. ' + p.reserved : ''}${p.active ? '' : 'ukryty'}</span>
-          <button class="ok sm" style="flex:0" title="Zapisz" onclick="saveProd(${p.id}, ${p.active})">✓</button>
-          ${p.active ? `<button class="ghost sm" style="flex:0" title="Usuń" onclick="delProd(${p.id})">✕</button>`
-                     : `<button class="ghost sm" style="flex:0" title="Pokaż znowu" onclick="saveProd(${p.id}, false, true)">↺</button>`}
-        </div>
-      </div>`;
-  });
-  $('stockList').innerHTML = html || `<p class="mut">Brak produktów w magazynie ${stockWh === 'PL' ? 'Polska' : 'Norwegia'}.</p>`;
-}
-async function saveProd(id, active, reactivate) {
-  try {
-    await rpc('mag_admin_save_product', { p_id: id, p_name: $('n'+id).value, p_flavor: $('f'+id).value,
-      p_stock: parseInt($('s'+id).value, 10), p_active: reactivate ? true : active });
-  } catch (e) { alertSafe(e.message); }
-  loadStock(); loadLog();
-}
-async function delProd(id) {
-  if (!confirmSafe('Usunąć ten produkt? (Jeśli był w zamówieniach, zostanie tylko ukryty.)')) return;
-  try { await rpc('mag_admin_delete_product', { p_id: id }); } catch (e) { alertSafe(e.message); }
-  loadStock();
+  if (!list.length) { $('stockList').innerHTML = `<p class="mut">Brak produktów w magazynie ${WH_NAME[stockWh]}.</p>`; return; }
+  renderProdList($('stockList'), list, true);
 }
 async function addProd() {
   $('pErr').textContent = '';
@@ -843,14 +824,29 @@ async function addProd() {
     loadStock(); loadLog();
   } catch (e) { $('pErr').textContent = e.message; }
 }
+let actAll = [];
+const ACT_ICON = a => /Złożył/.test(a) ? '🛒' : /Zatwierdził/.test(a) ? '✅' : /Anulował/.test(a) ? '❌' : /Cofnął|Przywrócił/.test(a) ? '↩️'
+  : /Edytował/.test(a) ? '✏️' : /Usunął zamówienie/.test(a) ? '🗑' : /kod/.test(a) ? '🔑' : /konto|kont|rolę/.test(a) ? '👤'
+  : /stan/.test(a) ? '📦' : /produkt|nazwę/.test(a) ? '🏷' : '•';
+const actCat = a => /zamówieni|Zatwierdził|Cofnął/.test(a) ? 'orders' : /kod/.test(a) ? 'codes' : /kont|rolę/.test(a) ? 'accounts' : 'stock';
 async function loadLog() {
-  try {
-    const list = await rpc('mag_admin_stock_log');
-    $('logList').innerHTML = list.length ? list.map(l => `<div class="log">
-      <span class="${l.delta > 0 ? 'plus' : 'minus'}">${l.delta > 0 ? '+' : ''}${l.delta}</span>
-      <div class="grow">${esc(l.product_label)} <span class="mut">→ ${l.new_stock} szt.</span><br>
-      <span class="mut">${esc(l.who)} · ${esc(l.reason)} · ${fmt(l.at)}</span></div></div>`).join('') : '<p class="mut">Brak zmian.</p>';
-  } catch (e) { $('logList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  try { actAll = await rpc('mag_admin_activity'); renderLog(); }
+  catch (e) { $('logList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+function renderLog() {
+  const f = $('actFilter').value, q = $('actWho').value.trim().toLowerCase();
+  const list = actAll.filter(l => (!f || actCat(l.action) === f) && (!q || (l.who + ' ' + l.action + ' ' + l.details).toLowerCase().includes(q)));
+  let html = '', lastDay = '';
+  list.forEach(l => {
+    const d = new Date(l.at), day = d.toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' });
+    if (day !== lastDay) { html += `<div class="mut" style="margin:14px 0 4px;font-weight:600;text-transform:capitalize">${day}</div>`; lastDay = day; }
+    html += `<div class="log">
+      <span style="min-width:26px;font-size:18px">${ACT_ICON(l.action)}</span>
+      <div class="grow"><b>${esc(l.who)}</b> · ${esc(l.action)} ${l.warehouse ? WH_FLAG[l.warehouse] : ''}<br>
+      <span class="mut">${esc(l.details)}</span></div>
+      <span class="mut" style="white-space:nowrap">${d.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}</span></div>`;
+  });
+  $('logList').innerHTML = html || '<p class="mut">Brak wpisów.</p>';
 }
 
 async function loadAccounts() {
@@ -906,46 +902,93 @@ async function renameOp() {
     alertSafe('Nazwa zmieniona na „' + r.username + '”. Loguj się teraz tą nazwą.');
   } catch (e) { alertSafe(e.message); }
 }
-let opEditId = null;
-function opEdit(id) { opEditId = id; renderOp(); const f = $('en' + id); if (f) f.focus(); }
-async function opSaveName(id) {
-  try {
-    await rpc('mag_op_edit_product', { p_token: opToken || 'demo-op', p_id: id, p_name: $('en' + id).value, p_flavor: $('ef' + id).value });
-    opEditId = null; reloadOp();
-  } catch (e) { alertSafe(e.message); }
-}
 function renderOp() {
   $('opTitle').innerHTML = `🇵🇱 Polska <span class="badge" style="margin-left:6px">${opAll.reduce((a, p) => a + p.stock, 0)} szt.</span>`;
-  const list = sortList(opAll.filter(p => match(p, $('opSearch').value)));
-  const row = p => p.id === opEditId ? `
-    <div class="item" style="flex-wrap:wrap">
+  renderProdList($('opList'), sortList(opAll.filter(p => match(p, $('opSearch').value))), false);
+}
+
+/* --- wspólna lista produktów: −/+ , przytrzymanie = edycja --- */
+let prodEditId = null;
+const rerenderProds = () => role === 'op' ? renderOp() : renderStock();
+const prodSrc = () => role === 'op' ? opAll : stockAll;
+function prodRow(p, owner) {
+  if (p.id === prodEditId) return `
+    <div class="item" style="flex-wrap:wrap;gap:8px;border:1px solid var(--acc);border-radius:12px;padding:12px;margin:6px 0">
+      <div class="mut" style="flex:1 1 100%">Edycja produktu</div>
       <input id="en${p.id}" value="${esc(p.name)}" maxlength="100" placeholder="Model" style="flex:1 1 140px">
       <input id="ef${p.id}" value="${esc(p.flavor)}" maxlength="100" placeholder="Smak" style="flex:1 1 140px">
-      <div class="row" style="flex:1 1 100%;justify-content:flex-end;gap:6px">
-        <button class="ghost sm" style="flex:0" onclick="opEditId=null;renderOp()">Wróć</button>
-        <button class="ok sm" style="flex:0" onclick="opSaveName(${p.id})">Zapisz nazwę</button>
-      </div>
-    </div>` : `
-    <div class="item ${p.stock === 0 ? 'zero' : ''}">
-      <div class="info"><div class="name">${esc(p.flavor || p.name)} <button class="ghost sm" style="padding:2px 7px;font-size:12px;margin-left:4px" title="Zmień nazwę" onclick="opEdit(${p.id})">✎</button></div>
-        <div class="mut">${sortMode === 'model' ? '' : esc(p.name) + ' · '}na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}</div></div>
-      <div class="stepper">
-        <button onclick="opAdj(${p.id},-1)" aria-label="wydaj">−</button>
-        <input id="q${p.id}" type="number" min="1" value="1" inputmode="numeric">
-        <button onclick="opAdj(${p.id},1)" aria-label="przyjmij">+</button>
+      ${owner ? `<div style="flex:1 1 100%"><label style="margin:2px 0 4px">Stan (szt.)</label><input id="es${p.id}" type="number" min="0" value="${p.stock}" inputmode="numeric"></div>` : ''}
+      <div class="row" style="flex:1 1 100%;gap:6px;margin-top:4px">
+        ${owner ? (p.active === false
+          ? `<button class="ghost sm" style="flex:0;white-space:nowrap" onclick="prodRestore(${p.id})">↺ Przywróć</button>`
+          : `<button class="bad sm" style="flex:0;white-space:nowrap" onclick="prodDelete(${p.id})">🗑 Usuń</button>`) : ''}
+        <span class="grow"></span>
+        <button class="ghost sm" style="flex:0" onclick="prodEditId=null;rerenderProds()">Wróć</button>
+        <button class="ok sm" style="flex:0" onclick="prodSave(${p.id})">Zapisz</button>
       </div>
     </div>`;
-  $('opList').innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>'
-    : sortMode === 'model' ? groupBy(list, row) : list.map(row).join('');
+  return `
+    <div class="item prod ${p.stock === 0 ? 'zero' : ''}" data-id="${p.id}" style="${p.active === false ? 'opacity:.4' : ''}">
+      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+        <div class="mut">${sortMode === 'model' ? '' : esc(p.name) + ' · '}na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}${p.active === false ? ' · ukryty' : ''}</div></div>
+      <div class="stepper">
+        <button onclick="prodAdj(${p.id},-1)" aria-label="wydaj">−</button>
+        <input id="q${p.id}" type="number" min="1" value="1" inputmode="numeric">
+        <button onclick="prodAdj(${p.id},1)" aria-label="przyjmij">+</button>
+      </div>
+    </div>`;
 }
-async function opAdj(id, sign) {
-  const n = parseInt($('q'+id).value, 10);
+function renderProdList(el, list, owner) {
+  el.innerHTML = !list.length ? '<p class="mut">Brak produktów.</p>'
+    : sortMode === 'model' ? groupBy(list, p => prodRow(p, owner)) : list.map(p => prodRow(p, owner)).join('');
+}
+async function prodAdj(id, sign) {
+  const n = parseInt($('q' + id).value, 10);
   if (!(n > 0)) return;
   try {
-    const v = await rpc('mag_op_adjust', { p_token: opToken || 'demo-op', p_id: id, p_delta: sign * n });
-    opAll.find(p => p.id === id).stock = v; renderOp();
+    const v = role === 'op'
+      ? await rpc('mag_op_adjust', { p_token: opToken || 'demo-op', p_id: id, p_delta: sign * n })
+      : await rpc('mag_admin_adjust', { p_id: id, p_delta: sign * n });
+    prodSrc().find(p => p.id === id).stock = v; rerenderProds();
   } catch (e) { alertSafe(e.message); }
 }
+async function prodSave(id) {
+  const p = prodSrc().find(x => x.id === id);
+  try {
+    if (role === 'op') await rpc('mag_op_edit_product', { p_token: opToken || 'demo-op', p_id: id, p_name: $('en' + id).value, p_flavor: $('ef' + id).value });
+    else await rpc('mag_admin_save_product', { p_id: id, p_name: $('en' + id).value, p_flavor: $('ef' + id).value,
+      p_stock: parseInt($('es' + id).value, 10), p_active: p.active !== false });
+    prodEditId = null; refreshStock();
+  } catch (e) { alertSafe(e.message); }
+}
+async function prodDelete(id) {
+  if (!confirmSafe('Usunąć ten produkt? (Jeśli był w zamówieniach, zostanie tylko ukryty.)')) return;
+  try { await rpc('mag_admin_delete_product', { p_id: id }); prodEditId = null; loadStock(); } catch (e) { alertSafe(e.message); }
+}
+async function prodRestore(id) {
+  const p = stockAll.find(x => x.id === id);
+  try { await rpc('mag_admin_save_product', { p_id: id, p_name: p.name, p_flavor: p.flavor, p_stock: p.stock, p_active: true }); prodEditId = null; loadStock(); }
+  catch (e) { alertSafe(e.message); }
+}
+// przytrzymanie palca na produkcie (~0,5 s) otwiera edycję
+let lpTimer = null, lpStart = null;
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest('.prod');
+  if (!row || e.target.closest('button,input')) return;
+  lpStart = { x: e.clientX, y: e.clientY };
+  row.classList.add('pressing');
+  lpTimer = setTimeout(() => {
+    lpTimer = null; row.classList.remove('pressing');
+    prodEditId = +row.dataset.id;
+    try { navigator.vibrate && navigator.vibrate(30); } catch (_) {}
+    rerenderProds();
+  }, 550);
+});
+const lpCancel = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } document.querySelectorAll('.pressing').forEach(r => r.classList.remove('pressing')); };
+['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, lpCancel));
+document.addEventListener('pointermove', e => { if (lpTimer && lpStart && (Math.abs(e.clientX - lpStart.x) > 10 || Math.abs(e.clientY - lpStart.y) > 10)) lpCancel(); });
+document.addEventListener('contextmenu', e => { if (e.target.closest('.prod')) e.preventDefault(); });
+
 async function opAdd() {
   $('oErr').textContent = '';
   try {
@@ -1009,7 +1052,7 @@ function buildMenu(isOwner, username) {
       <button data-act="add">➕ Dodaj produkt</button>
       <button data-act="bell" id="bellBtn">🔕 Włącz powiadomienia</button>
       ${isOwner ? `<button data-act="accounts">👥 Konta operatorów <span id="accCnt" class="cnt hide"></span></button>
-                   <button data-act="history">📜 Historia zmian</button>`
+                   <button data-act="history">📜 Historia (kto co zrobił)</button>`
                 : `<button data-act="rename">👤 Zmień nazwę</button>`}
       ${DEMO ? '' : '<button data-act="logout">🚪 Wyloguj</button>'}
     </div></div>`;
@@ -1155,6 +1198,18 @@ async function demoRpc(fn, a) {
       return used ? 'hidden' : 'deleted';
     }
     case 'mag_admin_stock_log': return D.log.slice(0, 50);
+    case 'mag_admin_activity': {
+      const t = m => new Date(Date.now() - m * 6e4).toISOString();
+      return [
+        { at:t(2), who:'ola', action:'Zatwierdził zamówienie', details:'#2 · Ania · Cola Ice ×1', warehouse:'PL' },
+        { at:t(5), who:'ola', action:'Edytował zamówienie', details:'#2 · Ania · było: Cola Ice ×2 · jest: Cola Ice ×1', warehouse:'PL' },
+        { at:t(9), who:'klient: Ania', action:'Złożył zamówienie', details:'#2 · Cola Ice ×2 · odbiór: sobota', warehouse:'PL' },
+        { at:t(14), who:'ola', action:'Wygenerował kod', details:'DEMOPL dla: Ania · ważny do 10.12 01:00', warehouse:'PL' },
+        { at:t(20), who:'ola', action:'Zmienił stan', details:'HiFancy Dream 45K – Cola Ice · stan 1 → 3 (+2)', warehouse:'PL' },
+        { at:t(31), who:'właściciel', action:'Usunął kod', details:'K7PQ2M (Marek)', warehouse:'PL' },
+        { at:t(40), who:'właściciel', action:'Nadał rolę operatora', details:'ola', warehouse:null },
+        { at:t(1500), who:'ola', action:'Założył konto', details:'czeka na zatwierdzenie', warehouse:null }];
+    }
     case 'mag_admin_accounts': return D.accounts.slice().sort((x,y) => (y.role === 'pending') - (x.role === 'pending'));
     case 'mag_admin_set_role': D.accounts.find(x => x.id === a.p_id).role = a.p_role; return null;
     case 'mag_admin_delete_account': D.accounts = D.accounts.filter(x => x.id !== a.p_id); return null;
@@ -1164,6 +1219,11 @@ async function demoRpc(fn, a) {
     case 'mag_op_rename': return { username: String(a.p_new).trim().toLowerCase() };
     case 'mag_op_edit_product': Object.assign(D.products.find(x => x.id === a.p_id), { name: a.p_name.trim(), flavor: (a.p_flavor || '').trim() }); return null;
     case 'mag_op_products': return { username:'ola', products:dSort(D.products.filter(p => p.active && p.warehouse === 'PL')).map(p => ({ ...p, reserved:dReserved(p.id) })) };
+    case 'mag_admin_adjust': {
+      const p = D.products.find(x => x.id === a.p_id);
+      if (p.stock + a.p_delta < 0) fail('Na stanie jest tylko ' + p.stock + ' szt.');
+      p.stock += a.p_delta; dLog(p, a.p_delta, 'właściciel', 'korekta'); return p.stock;
+    }
     case 'mag_op_adjust': {
       const p = D.products.find(x => x.id === a.p_id);
       if (p.stock + a.p_delta < 0) fail('Na stanie jest tylko ' + p.stock + ' szt.');
@@ -1218,6 +1278,8 @@ document.querySelectorAll('.sortSel').forEach(s => {
   };
 });
 $('sSearch').oninput = renderStock;
+$('actFilter').onchange = renderLog;
+$('actWho').oninput = renderLog;
 document.querySelectorAll('#whSeg button').forEach(b => b.onclick = () => { stockWh = b.dataset.wh; store.set('vape-wh', stockWh); renderStock(); });
 document.querySelectorAll('#kWhSeg button').forEach(b => b.onclick = () => { codeWh = b.dataset.wh; setSeg('kWhSeg', codeWh); });
 $('opSearch').oninput = renderOp;
