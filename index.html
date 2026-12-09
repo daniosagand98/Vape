@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.8 · 10.12.2026
+    Vape · wersja 4.9 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -550,7 +550,6 @@ async function refreshStatus() {
   await new Promise(r => setTimeout(r, Math.max(0, 700 - (Date.now() - t0))));
   spin(false);
   const x = $('statusBtn'); if (x) { x.querySelector('.spinIco').textContent = '✓'; setTimeout(() => { const y = $('statusBtn'); if (y) y.querySelector('.spinIco').textContent = '⟳'; }, 1500); }
-}
 }
 function renderCodeInfo() {
   if (!codeInfo) return;
