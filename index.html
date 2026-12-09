@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.0 · 10.12.2026
+    Vape · wersja 5.1 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -821,7 +821,6 @@ function orderActions(o) {
       <div class="row" style="margin-top:8px;flex-wrap:wrap">
         <button class="bad sm" onclick="decide(${o.id},false)">Anuluj</button>
         <button class="ghost sm" onclick="startEdit(${o.id})">Edytuj</button>
-        <button class="ghost sm" onclick="deleteOrder(${o.id})">🗑</button>
         <button class="ok sm" style="flex:2;background:#2a7fd4;white-space:nowrap" onclick="completeOrder(${o.id})">✔ Zrealizowane</button></div>`;
   if (o.status === 'completed') return `<div class="row" style="margin-top:6px">
       <div class="mut grow">Zrealizowane ${who(o.completed_at, o.completed_by)}</div>
