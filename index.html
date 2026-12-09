@@ -28,8 +28,11 @@
   h1{font-size:22px;margin:0;letter-spacing:.5px}
   h1 span{color:var(--acc)}
   h2{font-size:16px;margin:0 0 12px}
-  h3{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--acc);margin:18px 0 4px}
-  h3:first-child{margin-top:0}
+  h3{font-size:18px;text-transform:uppercase;letter-spacing:1.5px;color:var(--acc);margin:26px 0 8px;
+     display:flex;align-items:center;gap:12px;text-align:center;justify-content:center}
+  h3::before,h3::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--acc))}
+  h3::after{background:linear-gradient(90deg,var(--acc),transparent)}
+  h3:first-child{margin-top:4px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
   .mut{color:var(--mut);font-size:13px}
   label{display:block;font-size:13px;color:var(--mut);margin:10px 0 5px}
@@ -318,7 +321,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.7 · 09.12.2026
+    Vape · wersja 2.8 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
