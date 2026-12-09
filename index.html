@@ -119,11 +119,11 @@
   <!-- ===== KLIENT: wpisanie kodu ===== -->
   <section id="vCode" class="hide">
     <div class="card">
-      <h2>Wpisz kod dostępu</h2>
-      <p class="mut">Kod jest ważny tylko przez określony czas.</p>
+      <h2 data-i18n="enterCode">Wpisz kod dostępu</h2>
+      <p class="mut" data-i18n="codeValid">Kod jest ważny tylko przez określony czas.</p>
       <input id="codeIn" class="codein" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="••••••">
       <div style="height:12px"></div>
-      <button id="codeBtn" class="full">Wejdź</button>
+      <button id="codeBtn" class="full" data-i18n="enter">Wejdź</button>
       <div id="codeErr" class="err"></div>
     </div>
   </section>
@@ -133,18 +133,18 @@
     <div class="card" style="padding:12px 16px">
       <div class="row">
         <div class="grow mut" id="codeInfo"></div>
-        <button class="ghost sm" style="flex:0" id="logoutCode">Wyjdź</button>
+        <button class="ghost sm" style="flex:0" id="logoutCode" data-i18n="exit">Wyjdź</button>
       </div>
     </div>
     <div id="myOrders"></div>
     <div id="shopBlock">
       <div class="card">
-        <h2>Dostępne</h2>
+        <h2 data-i18n="available">Dostępne</h2>
         <div id="prodList"></div>
       </div>
       <div class="card">
-        <label for="cPickup" style="margin-top:0">Kiedy mniej więcej odbiór? (nieobowiązkowe)</label>
-        <input id="cPickup" maxlength="100" placeholder="np. jutro po 16, w sobotę rano">
+        <label for="cPickup" style="margin-top:0" data-i18n="pickupQ">Kiedy mniej więcej odbiór? (nieobowiązkowe)</label>
+        <input id="cPickup" maxlength="100" placeholder="np. jutro po 16, w sobotę rano" data-i18n-ph="pickupPh">
         <div id="orderErr" class="err"></div>
       </div>
     </div>
@@ -236,7 +236,10 @@
           </div>
           <button class="full" id="kMsgBtn" style="margin-top:10px">✉️ Wygeneruj wiadomość</button>
           <div id="kMsgBox" class="hide" style="margin-top:10px">
-            <textarea id="kMsgText" style="min-height:150px"></textarea>
+            <div class="seg hide" id="kMsgLang" style="margin-bottom:8px">
+              <button data-ml="pl" class="on">🇵🇱 Po polsku</button><button data-ml="en">🇬🇧 Po angielsku</button>
+            </div>
+            <textarea id="kMsgText" style="min-height:170px"></textarea>
             <div class="row" style="margin-top:8px">
               <button class="ghost" id="kMsgCopy">Kopiuj wiadomość</button>
               <button class="ok" id="kMsgShare">Wyślij…</button>
@@ -326,15 +329,15 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.3 · 10.12.2026
+    Vape · wersja 3.4 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
 
 <div id="cartBar" class="sticky hide">
   <div class="in">
-    <div class="grow"><b id="cartCount">0</b> szt. wybranych</div>
-    <button id="orderBtn" class="ok">Wyślij wybór</button>
+    <div class="grow"><b id="cartCount">0</b> <span data-i18n="selected">szt. wybranych</span></div>
+    <button id="orderBtn" class="ok" data-i18n="send">Wyślij wybór</button>
   </div>
 </div>
 
@@ -354,6 +357,49 @@ const store = {
   del(k){ try { localStorage.removeItem(k); } catch(e){} }
 };
 const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', rejected:'Anulowane' };
+
+/* ===== język strony dla klienta (panel zostaje po polsku) ===== */
+const T = {
+  pl: { enterCode:'Wpisz kod dostępu', codeValid:'Kod jest ważny tylko przez określony czas.', enter:'Wejdź', exit:'Wyjdź',
+        available:'Dostępne', pickupQ:'Kiedy mniej więcej odbiór? (nieobowiązkowe)', pickupPh:'np. jutro po 16, w sobotę rano',
+        selected:'szt. wybranych', send:'Wyślij wybór', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
+        order:'Zamówienie', pickup:'odbiór', refreshStatus:'Odśwież status', inStock:'dostępne', nothing:'Na razie nic nie ma na stanie.',
+        st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_rejected:'Anulowane', loc:'pl-PL' },
+  en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
+        available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
+        selected:'selected', send:'Send order', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
+        order:'Order', pickup:'pickup', refreshStatus:'Refresh status', inStock:'available', nothing:'Nothing in stock right now.',
+        st_pending:'Waiting for approval', st_approved:'Approved', st_rejected:'Cancelled', loc:'en-GB' }
+};
+const ERR_EN = [
+  [/^Kod jest nieprawidłowy albo wygasł\.$/, 'This code is invalid or has expired.'],
+  [/^Za dużo błędnych prób.*/, 'Too many wrong attempts. Please try again in 15 minutes.'],
+  [/^Ten kod został już wykorzystany\.$/, 'This code has already been used.'],
+  [/^Nic nie wybrano\.$/, 'Nothing selected.'],
+  [/^Produkt nie jest już dostępny\.$/, 'This product is no longer available.'],
+  [/^Za mało sztuk: (.*) \(dostępne: (\d+)\)\.$/, 'Not enough in stock: $1 (available: $2).'],
+  [/^Brak połączenia.*/, 'No connection to the server. Check your internet and try again.']
+];
+const detectLang = () => ((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase().startsWith('pl') ? 'pl' : 'en';
+let lang = store.get('vape-lang') || detectLang();
+let langAllowed = true;           // po wejściu kodem z magazynu PL strona jest zawsze po polsku
+const t = k => (T[lang] || T.pl)[k] ?? T.pl[k];
+const tErr = m => lang === 'en' ? ERR_EN.reduce((acc, [re, en]) => re.test(acc) ? acc.replace(re, en) : acc, m) : m;
+const fmtC = d => new Date(d).toLocaleString(t('loc'), { day:'2-digit', month: lang === 'en' ? 'short' : '2-digit', hour:'2-digit', minute:'2-digit' });
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => el.placeholder = t(el.dataset.i18nPh));
+  const inPanel = location.hash === '#admin' || location.hash === '#operator';
+  $('hdrRight').innerHTML = inPanel || !langAllowed ? (inPanel ? $('hdrRight').innerHTML : '') : `<div class="seg" style="margin:0;gap:4px">
+      <button data-l="pl" class="${lang === 'pl' ? 'on' : ''}" style="padding:6px 10px;white-space:nowrap">🇵🇱 PL</button>
+      <button data-l="en" class="${lang === 'en' ? 'on' : ''}" style="padding:6px 10px;white-space:nowrap">🇬🇧 EN</button></div>`;
+  if (!inPanel) document.querySelectorAll('#hdrRight [data-l]').forEach(b => b.onclick = () => setLang(b.dataset.l));
+}
+function setLang(l) {
+  lang = l; store.set('vape-lang', l); applyLang();
+  if (!$('vShop').classList.contains('hide')) { renderCodeInfo(); loadShop(); }
+}
 const ROLE = { pending:'Czeka', operator:'Operator', blocked:'Zablokowany' };
 const views = ['vCode','vShop','vLogin','vAdmin'];
 function show(v){ views.forEach(x => $(x).classList.toggle('hide', x !== v)); $('cartBar').classList.toggle('hide', v !== 'vShop' || !canOrder); }
@@ -415,26 +461,33 @@ async function enterCode(c, silent) {
   $('codeBtn').disabled = true;
   try {
     const r = await rpc('mag_code_login', { p_code: c });
-    code = r.code; canOrder = r.can_order;
+    code = r.code; canOrder = r.can_order; codeInfo = r;
     store.set('vape-code', code);
-    $('codeInfo').innerHTML = `${r.name ? 'Cześć, <b>' + esc(r.name) + '</b> · ' : 'Kod <b>' + esc(code) + '</b> · '}ważny do ${fmt(r.expires_at)}`;
+    langAllowed = r.warehouse !== 'PL';
+    if (!langAllowed) lang = 'pl';
+    applyLang(); renderCodeInfo();
     await loadShop();
     show('vShop');
   } catch (e) {
     store.del('vape-code');
-    if (!silent) $('codeErr').textContent = e.message;
+    if (!silent) $('codeErr').textContent = tErr(e.message);
     show('vCode');
   } finally { $('codeBtn').disabled = false; }
 }
 
+let codeInfo = null;
+function renderCodeInfo() {
+  if (!codeInfo) return;
+  $('codeInfo').innerHTML = `${codeInfo.name ? t('hi') + ', <b>' + esc(codeInfo.name) + '</b> · ' : t('code') + ' <b>' + esc(code) + '</b> · '}${t('validTo')} ${fmtC(codeInfo.expires_at)}`;
+}
 async function loadShop() {
   const orders = await rpc('mag_my_orders', { p_code: code });
-  $('myOrders').innerHTML = orders.length ? `<div class="card"><h2>Twoje zamówienia</h2>${orders.map(o => `
+  $('myOrders').innerHTML = orders.length ? `<div class="card"><h2>${t('yourOrders')}</h2>${orders.map(o => `
     <div class="order">
-      <div class="row"><b class="grow">Zamówienie #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
-      <div class="mut">${fmt(o.created_at)}${o.pickup ? ' · odbiór: ' + esc(o.pickup) : ''}</div>
+      <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
+      <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
-    </div>`).join('')}<button class="ghost sm" onclick="loadShop()">Odśwież status</button></div>` : '';
+    </div>`).join('')}<button class="ghost sm" onclick="loadShop()">${t('refreshStatus')}</button></div>` : '';
 
   $('shopBlock').classList.toggle('hide', !canOrder);
   if (!canOrder) { $('cartBar').classList.add('hide'); return; }
@@ -447,13 +500,13 @@ function renderProducts() {
   $('prodList').innerHTML = products.length ? groupBy(products, p => `
     <div class="item">
       <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
-        <div class="mut">dostępne: ${p.available}</div></div>
+        <div class="mut">${t('inStock')}: ${p.available}</div></div>
       <div class="stepper">
         <button onclick="chg(${p.id},-1)" aria-label="mniej">−</button>
         <span class="q">${cart[p.id] || 0}</span>
         <button onclick="chg(${p.id},1)" aria-label="więcej">+</button>
       </div>
-    </div>`) : '<p class="mut">Na razie nic nie ma na stanie.</p>';
+    </div>`) : `<p class="mut">${t('nothing')}</p>`;
   const n = Object.values(cart).reduce((a, b) => a + b, 0);
   $('cartCount').textContent = n;
   $('orderBtn').disabled = n === 0;
@@ -480,7 +533,7 @@ async function placeOrder() {
     $('cartBar').classList.toggle('hide', !canOrder);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) {
-    $('orderErr').textContent = e.message;
+    $('orderErr').textContent = tErr(e.message);
     $('orderErr').scrollIntoView({ behavior: 'smooth', block: 'center' });
     try { await loadShop(); } catch (_) {}
   } finally { renderProducts(); }
@@ -724,7 +777,7 @@ async function genCode() {
   } catch (e) { $('kErr').textContent = e.message; }
   finally { $('kGen').disabled = false; }
 }
-function codeLink(c){ return location.origin + location.pathname + '?kod=' + c; }
+function codeLink(c, l){ return location.origin + location.pathname + '?kod=' + c + (l ? '&lang=' + l : ''); }
 async function copy(t, btn) {
   try { await navigator.clipboard.writeText(t); const o = btn.textContent; btn.textContent = 'Skopiowano ✓'; setTimeout(() => btn.textContent = o, 1500); }
   catch (e) { try { prompt('Skopiuj:', t); } catch (_) {} }
@@ -761,20 +814,40 @@ function plDur(hours) {
   const n = Math.round(h), last = n % 10, teen = n % 100 >= 12 && n % 100 <= 14;
   return n === 1 ? '1 godzinę' : (last >= 2 && last <= 4 && !teen ? n + ' godziny' : n + ' godzin');
 }
-function codeMessage(c, hours) {
+function enDur(hours) {
+  const h = Math.round(hours * 10) / 10;
+  if (h >= 24 && Number.isInteger(h / 24)) { const d = h / 24; return d === 1 ? '1 day' : d + ' days'; }
+  if (h < 1) return Math.round(h * 60) + ' minutes';
+  const n = Math.round(h); return n === 1 ? '1 hour' : n + ' hours';
+}
+let msgLang = 'pl';
+function codeMessage(c, hours, ml) {
   const left = hours ?? Math.max(0, (new Date(c.expires_at) - Date.now()) / 36e5);
+  const isNO = c.warehouse === 'NO';
+  if (ml === 'en' && isNO) {
+    const until = new Date(c.expires_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+    return `Hi${c.label ? ' ' + c.label : ''}! 👋\n\n`
+      + `Place your order using this link:\n${codeLink(c.code, 'en')}\n\n`
+      + `Your access code: ${c.code} (it fills in automatically)\n`
+      + `The code is valid for ${enDur(left)} (until ${until}).`
+      + (c.one_time ? `\nThe code is single-use – it expires once you send your order.` : '');
+  }
   return `Cześć${c.label ? ' ' + c.label : ''}! 👋\n\n`
-    + `Twój kod dostępu: ${c.code}\n`
-    + `Wejdź tutaj, kod wpisze się sam:\n${codeLink(c.code)}\n\n`
+    + `Zrób swoje zamówienie pod tym linkiem:\n${codeLink(c.code, isNO ? 'pl' : '')}\n\n`
+    + `Twój kod dostępu: ${c.code} (wpisze się sam)\n`
     + `Kod działa przez ${plDur(left)} (do ${fmt(c.expires_at)}).`
-    + (c.one_time ? `\nKod jest jednorazowy – po wysłaniu wyboru wygaśnie.` : '');
+    + (c.one_time ? `\nKod jest jednorazowy – po wysłaniu zamówienia wygaśnie.` : '');
 }
 function showMsg(c, hours) {
   $('kOut').classList.remove('hide');
   $('kCode').textContent = c.code;
   $('kExp').textContent = whTag(c.warehouse) + 'Ważny do ' + fmt(c.expires_at) + (c.one_time ? ' · jednorazowy' : '');
   lastCode = { ...c, hours };
-  $('kMsgText').value = codeMessage(c, hours);
+  const isNO = c.warehouse === 'NO' && role === 'owner';
+  $('kMsgLang').classList.toggle('hide', !isNO);
+  if (!isNO) msgLang = 'pl';
+  document.querySelectorAll('#kMsgLang button').forEach(b => b.classList.toggle('on', b.dataset.ml === msgLang));
+  $('kMsgText').value = codeMessage(c, hours, msgLang);
   $('kMsgBox').classList.remove('hide');
   $('kMsgShare').classList.toggle('hide', !navigator.share);
 }
@@ -1144,7 +1217,7 @@ async function demoRpc(fn, a) {
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
   switch (fn) {
-    case 'mag_code_login': return { code:c.code, name:c.label, expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
+    case 'mag_code_login': return { code:c.code, name:c.label, warehouse:c.warehouse || 'NO', expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
     case 'mag_products': return dSort(D.products.filter(p => p.active && p.warehouse === (c.warehouse || 'NO'))).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, pickup:o.pickup, items:o.items }));
     case 'mag_place_order': {
@@ -1252,7 +1325,7 @@ async function demoRpc(fn, a) {
 /* ================== START ================== */
 $('codeBtn').onclick = () => enterCode($('codeIn').value);
 $('codeIn').onkeydown = e => { if (e.key === 'Enter') enterCode($('codeIn').value); };
-$('logoutCode').onclick = () => { store.del('vape-code'); code = null; cart = {}; $('codeIn').value = ''; show('vCode'); };
+$('logoutCode').onclick = () => { store.del('vape-code'); code = null; codeInfo = null; cart = {}; $('codeIn').value = ''; langAllowed = true; lang = store.get('vape-lang') || detectLang(); applyLang(); show('vCode'); };
 $('orderBtn').onclick = placeOrder;
 document.querySelectorAll('#authSeg button').forEach(b => b.onclick = () => authMode(b.dataset.m));
 $('loginBtn').onclick = login;
@@ -1277,6 +1350,7 @@ $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kMsgCopy').onclick = e => copy($('kMsgText').value, e.target);
+document.querySelectorAll('#kMsgLang button').forEach(b => b.onclick = () => { msgLang = b.dataset.ml; if (lastCode) showMsg(lastCode, lastCode.hours); });
 $('kMsgShare').onclick = async () => { try { await navigator.share({ text: $('kMsgText').value }); } catch (e) {} };
 $('kCopy').onclick = e => lastCode && copy(lastCode.code, e.target);
 $('kCopyLink').onclick = e => lastCode && copy(codeLink(lastCode.code), e.target);
@@ -1302,6 +1376,9 @@ window.addEventListener('hashchange', () => location.reload());
 (function init() {
   if (DEMO) $('demoBar').classList.remove('hide');
   if (location.hash === '#admin' || location.hash === '#operator') return panelStart();
+  const urlLang = new URLSearchParams(location.search).get('lang');
+  if (urlLang === 'pl' || urlLang === 'en') { lang = urlLang; store.set('vape-lang', urlLang); }
+  applyLang();
   const q = new URLSearchParams(location.search).get('kod');
   if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; return enterCode(q); }
   const saved = store.get('vape-code');
