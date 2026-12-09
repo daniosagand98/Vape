@@ -279,7 +279,7 @@
           <input id="sSearch" placeholder="Szukaj smaku lub modelu…">
           <select id="sSort" class="sortSel" style="flex:0 0 150px"></select>
         </div>
-        <p class="mut">Wpisz ilość i naciśnij − albo +. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę, stan albo go usunąć.</p>
+        <p class="mut">− i + zmieniają stan o 1. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę, wpisać stan albo usunąć.</p>
         <div id="stockList"></div>
       </div>
     </div>
@@ -321,7 +321,7 @@
         <input id="opSearch" placeholder="Szukaj smaku lub modelu…">
         <select id="opSort" class="sortSel" style="flex:0 0 150px"></select>
       </div>
-      <p class="mut">Wpisz ilość i naciśnij − albo +. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę.</p>
+      <p class="mut">− i + zmieniają stan o 1. <b>Przytrzymaj produkt</b>, żeby zmienić nazwę.</p>
       <div id="opList"></div>
     </div>
     </div>
@@ -329,7 +329,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 3.4 · 10.12.2026
+    Vape · wersja 3.5 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1016,10 +1016,10 @@ function prodRow(p, owner) {
   return `
     <div class="item prod ${p.stock === 0 ? 'zero' : ''}" data-id="${p.id}" style="${p.active === false ? 'opacity:.4' : ''}">
       <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
-        <div class="mut">${sortMode === 'model' ? '' : esc(p.name) + ' · '}na stanie: <b style="color:var(--txt)">${p.stock}</b>${p.reserved ? ' · zarezerw. ' + p.reserved : ''}${p.active === false ? ' · ukryty' : ''}</div></div>
+        <div class="mut">${[sortMode === 'model' ? '' : esc(p.name), p.reserved ? 'zarezerw. ' + p.reserved : '', p.active === false ? 'ukryty' : ''].filter(Boolean).join(' · ')}</div></div>
       <div class="stepper">
         <button onclick="prodAdj(${p.id},-1)" aria-label="wydaj">−</button>
-        <input id="q${p.id}" type="number" min="1" value="1" inputmode="numeric">
+        <span class="q" style="min-width:34px;font-size:17px">${p.stock}</span>
         <button onclick="prodAdj(${p.id},1)" aria-label="przyjmij">+</button>
       </div>
     </div>`;
@@ -1029,8 +1029,7 @@ function renderProdList(el, list, owner) {
     : sortMode === 'model' ? groupBy(list, p => prodRow(p, owner)) : list.map(p => prodRow(p, owner)).join('');
 }
 async function prodAdj(id, sign) {
-  const n = parseInt($('q' + id).value, 10);
-  if (!(n > 0)) return;
+  const n = 1;
   try {
     const v = role === 'op'
       ? await rpc('mag_op_adjust', { p_token: opToken || 'demo-op', p_id: id, p_delta: sign * n })
