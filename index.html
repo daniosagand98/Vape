@@ -226,6 +226,14 @@
             <button class="ghost" id="kCopy">Kopiuj kod</button>
             <button class="ghost" id="kCopyLink">Kopiuj link z kodem</button>
           </div>
+          <button class="full" id="kMsgBtn" style="margin-top:10px">✉️ Wygeneruj wiadomość</button>
+          <div id="kMsgBox" class="hide" style="margin-top:10px">
+            <textarea id="kMsgText" style="min-height:150px"></textarea>
+            <div class="row" style="margin-top:8px">
+              <button class="ghost" id="kMsgCopy">Kopiuj wiadomość</button>
+              <button class="ok" id="kMsgShare">Wyślij…</button>
+            </div>
+          </div>
         </div>
         <div id="kErr" class="err"></div>
       </div>
@@ -305,7 +313,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 2.0 · 09.12.2026
+    Vape · wersja 2.1 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -685,7 +693,8 @@ async function genCode() {
     const args = { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked };
     if (role === 'owner') args.p_warehouse = codeWh;
     const r = await api('mag_admin_create_code', args);
-    lastCode = r;
+    lastCode = { ...r, hours: h };
+    $('kMsgBox').classList.add('hide');
     $('kCode').textContent = r.code;
     $('kExp').textContent = whTag(r.warehouse) + 'Ważny do ' + fmt(r.expires_at) + (r.one_time ? ' · jednorazowy' : '');
     $('kOut').classList.remove('hide');
@@ -703,6 +712,7 @@ async function copy(t, btn) {
 async function loadCodes() {
   try {
     const list = await api('mag_admin_codes');
+    codesCache = list;
     const now = Date.now();
     inactiveCodes = list.filter(c => c.revoked || new Date(c.expires_at).getTime() < now || (c.one_time && c.used_at)).map(c => c.id);
     $('delInactive').classList.toggle('hide', !inactiveCodes.length);
@@ -715,13 +725,45 @@ async function loadCodes() {
         <div class="info" style="flex:1 1 100%"><div class="row" style="gap:8px"><div class="name grow" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${whTag(c.warehouse)}${esc(c.code)}</div><span class="badge ${st[1]}" style="flex:0">${st[0]}</span></div>
           <div class="mut">${c.label ? '<b style="color:var(--txt)">' + esc(c.label) + '</b> · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
         <div class="row" style="flex:1 1 100%;gap:6px;justify-content:flex-end">
-          ${active ? `<button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
+          ${active ? `<button class="ghost sm" style="flex:0" onclick="msgForCode(${c.id})">✉️ Wiadomość</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
           <button class="ghost sm" style="flex:0" title="Usuń kod" onclick="deleteCodes([${c.id}])">🗑</button>
         </div>
       </div>`;
     }).join('') : '<p class="mut">Nie ma jeszcze kodów.</p>';
   } catch (e) { $('codeList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
+// --- gotowa wiadomość dla klienta ---
+function plDur(hours) {
+  const h = Math.round(hours * 10) / 10;
+  if (h >= 24 && Number.isInteger(h / 24)) { const d = h / 24; return d === 1 ? '1 dzień' : d + ' dni'; }
+  if (h < 1) { const m = Math.round(h * 60); return m + ' min'; }
+  const n = Math.round(h), last = n % 10, teen = n % 100 >= 12 && n % 100 <= 14;
+  return n === 1 ? '1 godzinę' : (last >= 2 && last <= 4 && !teen ? n + ' godziny' : n + ' godzin');
+}
+function codeMessage(c, hours) {
+  const left = hours ?? Math.max(0, (new Date(c.expires_at) - Date.now()) / 36e5);
+  return `Cześć${c.label ? ' ' + c.label : ''}! 👋\n\n`
+    + `Twój kod dostępu: ${c.code}\n`
+    + `Wejdź tutaj, kod wpisze się sam:\n${codeLink(c.code)}\n\n`
+    + `Kod działa przez ${plDur(left)} (do ${fmt(c.expires_at)}).`
+    + (c.one_time ? `\nKod jest jednorazowy – po wysłaniu wyboru wygaśnie.` : '');
+}
+function showMsg(c, hours) {
+  $('kOut').classList.remove('hide');
+  $('kCode').textContent = c.code;
+  $('kExp').textContent = whTag(c.warehouse) + 'Ważny do ' + fmt(c.expires_at) + (c.one_time ? ' · jednorazowy' : '');
+  lastCode = { ...c, hours };
+  $('kMsgText').value = codeMessage(c, hours);
+  $('kMsgBox').classList.remove('hide');
+  $('kMsgShare').classList.toggle('hide', !navigator.share);
+}
+let codesCache = [];
+function msgForCode(id) {
+  const c = codesCache.find(x => x.id === id); if (!c) return;
+  showMsg(c, null);
+  $('kOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 let inactiveCodes = [];
 async function deleteCodes(ids, bulk) {
   if (!ids.length) return;
@@ -1106,6 +1148,9 @@ $('oRefresh').onclick = loadOrders;
 $('kTime').onchange = () => $('kCustom').classList.toggle('hide', $('kTime').value !== 'custom');
 $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
+$('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
+$('kMsgCopy').onclick = e => copy($('kMsgText').value, e.target);
+$('kMsgShare').onclick = async () => { try { await navigator.share({ text: $('kMsgText').value }); } catch (e) {} };
 $('kCopy').onclick = e => lastCode && copy(lastCode.code, e.target);
 $('kCopyLink').onclick = e => lastCode && copy(codeLink(lastCode.code), e.target);
 $('pAdd').onclick = addProd;
