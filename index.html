@@ -101,7 +101,7 @@
   .prod{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:background .15s;border-radius:10px}
   .prod.pressing{background:var(--card2)}
   @keyframes spin { to { transform: rotate(360deg) } }
-  .iconbtn.spin{animation:spin .8s linear infinite}
+  .iconbtn.spin,.spinning{animation:spin .8s linear infinite}
   .bar{height:10px;border-radius:0 4px 4px 0;background:var(--acc);min-width:2px}
   .vbars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line);padding-top:6px}
   .vbars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:1px;position:relative}
@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.7 · 10.12.2026
+    Vape · wersja 4.8 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -539,6 +539,16 @@ async function enterCode(c, silent) {
 }
 
 let codeInfo = null;
+// odświeżenie statusu u klienta – kręcące się kółko i ✓, żeby było widać, że coś się dzieje
+async function refreshStatus() {
+  const b = $('statusBtn'); if (!b || b.disabled) return;
+  b.disabled = true; b.querySelector('.spinIco').classList.add('spinning');
+  const t0 = Date.now();
+  try { await loadShop(); } catch (e) {}
+  await new Promise(r => setTimeout(r, Math.max(0, 700 - (Date.now() - t0))));
+  const nb = $('statusBtn');                  // lista się przerysowała – nowy przycisk
+  if (nb) { nb.querySelector('.spinIco').textContent = '✓'; setTimeout(() => { const x = nb.querySelector('.spinIco'); if (x) x.textContent = '⟳'; }, 1500); }
+}
 function renderCodeInfo() {
   if (!codeInfo) return;
   $('codeInfo').innerHTML = `${codeInfo.name ? t('hi') + ', <b>' + esc(codeInfo.name) + '</b> · ' : t('code') + ' <b>' + esc(code) + '</b> · '}${t('validTo')} ${fmtC(codeInfo.expires_at)}`;
@@ -550,7 +560,8 @@ async function loadShop() {
       <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
       <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
-    </div>`).join('')}<button class="ghost sm" onclick="loadShop()">${t('refreshStatus')}</button></div>` : '';
+    </div>`).join('')}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
+      <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
   $('shopBlock').classList.toggle('hide', !canOrder);
   if (!canOrder) { $('cartBar').classList.add('hide'); return; }
