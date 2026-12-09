@@ -65,6 +65,8 @@
   .badge{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--card2);border:1px solid var(--line);color:var(--mut);white-space:nowrap}
   .b-pending{color:var(--warn);border-color:#5a4520}
   .b-approved,.b-operator{color:var(--ok);border-color:#1f5a3a}
+  .b-completed{color:#5fb4ff;border-color:#1f3f5a}
+  .tabs button{white-space:nowrap}
   .b-rejected,.b-blocked{color:var(--bad);border-color:#5a2424}
   .tabs{display:flex;gap(4px);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px;margin-bottom:14px}
   .tabs button{flex:1;background:transparent;color:var(--mut);padding:9px 4px;font-size:14px}
@@ -194,9 +196,9 @@
   <!-- ===== PANEL WŁAŚCICIELA ===== -->
   <section id="vAdmin" class="hide">
     <div class="tabs">
-      <button data-tab="orders" class="on">Zamówienia<span id="pendCnt" class="cnt hide"></span></button>
-      <button data-tab="codes">Kody</button>
-      <button data-tab="stock">Magazyn</button>
+      <button data-tab="orders" class="on">🛒 Zamówienia<span id="pendCnt" class="cnt hide"></span></button>
+      <button data-tab="codes">🔑 Kody</button>
+      <button data-tab="stock">📦 Magazyn</button>
     </div>
 
     <div id="tOrders">
@@ -363,7 +365,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.2 · 10.12.2026
+    Vape · wersja 4.3 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -391,7 +393,7 @@ const store = {
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
   del(k){ try { localStorage.removeItem(k); } catch(e){} }
 };
-const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone', rejected:'Anulowane' };
+const STATUS = { pending:'Czeka na zatwierdzenie', approved:'Zatwierdzone – do wydania', completed:'Zrealizowane', rejected:'Anulowane' };
 
 /* ===== język strony dla klienta (panel zostaje po polsku) ===== */
 const T = {
@@ -403,7 +405,7 @@ const T = {
         lateEmpty:'Nic z Twojego wyboru nie zostało na stanie. Wybierz coś innego.', ok:'OK',
         draftNote:'Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
         order:'Zamówienie', pickup:'odbiór', refreshStatus:'Odśwież status', inStock:'dostępne', nothing:'Na razie nic nie ma na stanie.',
-        st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_rejected:'Anulowane', loc:'pl-PL' },
+        st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_completed:'Zrealizowane', st_rejected:'Anulowane', loc:'pl-PL' },
   en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
         available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
         selected:'selected', send:'Send order', saving:'saving…', saved:'✓ selection saved',
@@ -412,7 +414,7 @@ const T = {
         lateEmpty:'Nothing from your selection is in stock any more. Please choose something else.', ok:'OK',
         draftNote:'Your selection is saved automatically – you can open the link again later and add more. We only receive the order after you tap “Send order”.', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
         order:'Order', pickup:'pickup', refreshStatus:'Refresh status', inStock:'available', nothing:'Nothing in stock right now.',
-        st_pending:'Waiting for approval', st_approved:'Approved', st_rejected:'Cancelled', loc:'en-GB' }
+        st_pending:'Waiting for approval', st_approved:'Approved', st_completed:'Completed', st_rejected:'Cancelled', loc:'en-GB' }
 };
 const ERR_EN = [
   [/^Kod jest nieprawidłowy albo wygasł\.$/, 'This code is invalid or has expired.'],
@@ -757,35 +759,54 @@ async function loadOrders() {
   try {
     const list = await api('mag_admin_orders', { p_status: null });
     // jedna lista: najpierw czekające, potem reszta — najnowsze na górze
-    ordersCache = list.slice().sort((a, b) => (b.status === 'pending') - (a.status === 'pending') || new Date(b.created_at) - new Date(a.created_at));
+    const rank = { pending: 0, approved: 1, completed: 2, rejected: 2 };
+    ordersCache = list.slice().sort((a, b) => rank[a.status] - rank[b.status] || new Date(b.created_at) - new Date(a.created_at));
     renderOrders();
     const pend = ordersCache.filter(o => o.status === 'pending').length;
     const now = new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
-    $('oSummary').textContent = (ordersCache.length ? `Czeka: ${pend} · wszystkich: ${ordersCache.length} · ` : '') + `stan z ${now}`;
+    const toGive = ordersCache.filter(o => o.status === 'approved').length;
+    $('oSummary').textContent = (ordersCache.length ? `Czeka: ${pend} · do wydania: ${toGive} · wszystkich: ${ordersCache.length} · ` : '') + `stan z ${now}`;
     updatePendingCount(pend);
   } catch (e) { $('orderList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function renderOrders() {
   $('orderList').innerHTML = ordersCache.length ? ordersCache.map(o => editing && editing.id === o.id ? editorHtml(o) : `
-    <div class="order" style="${o.status === 'pending' ? '' : 'opacity:.72'}">
+    <div class="order" style="${o.status === 'pending' || o.status === 'approved' ? '' : 'opacity:.72'}${o.status === 'approved' ? ';border-color:#1f5a3a' : ''}">
       <div class="row"><b class="grow">${esc(o.customer_name)}${nickTag(o.customer_nick, o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
         ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
       ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
-      ${o.status === 'pending' ? `<div class="row" style="margin-top:8px;flex-wrap:wrap">
-          <button class="bad sm" onclick="decide(${o.id},false)">Anuluj</button>
-          <button class="ghost sm" onclick="startEdit(${o.id})">Edytuj</button>
-          <button class="ok sm" style="flex:2" onclick="decide(${o.id},true)">Zatwierdź i zdejmij ze stanu</button></div>`
-        : `<div class="row" style="margin-top:6px">
-            <div class="mut grow">${o.status === 'approved' ? 'Zatwierdzone' : 'Anulowane'} ${o.decided_at ? fmt(o.decided_at) : ''}${o.decided_by ? ' · ' + esc(o.decided_by) : ''}</div>
-            ${o.status === 'approved'
-              ? `<button class="ghost sm" style="flex:0;white-space:nowrap" onclick="reopenOrder(${o.id})">Cofnij zatwierdzenie</button>`
-              : `<button class="ghost sm" style="flex:0" onclick="reopenOrder(${o.id})">Przywróć</button>
-                 <button class="ghost sm" style="flex:0" onclick="deleteOrder(${o.id})">Usuń</button>`}
-          </div>`}
+      ${orderActions(o)}
     </div>`).join('') : '<div class="card mut">Brak zamówień.</div>';
+}
+
+function orderActions(o) {
+  const who = (at, by) => `${at ? fmt(at) : ''}${by ? ' · ' + esc(by) : ''}`;
+  if (o.status === 'pending') return `<div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button class="bad sm" onclick="decide(${o.id},false)">Anuluj</button>
+      <button class="ghost sm" onclick="startEdit(${o.id})">Edytuj</button>
+      <button class="ok sm" style="flex:2" onclick="decide(${o.id},true)">Zatwierdź i zdejmij ze stanu</button></div>`;
+  if (o.status === 'approved') return `
+      <div class="mut" style="margin-top:6px">Zatwierdzone ${who(o.decided_at, o.decided_by)}</div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap">
+        <button class="bad sm" onclick="decide(${o.id},false)">Anuluj</button>
+        <button class="ghost sm" onclick="startEdit(${o.id})">Edytuj</button>
+        <button class="ghost sm" onclick="deleteOrder(${o.id})">🗑</button>
+        <button class="ok sm" style="flex:2;background:#2a7fd4;white-space:nowrap" onclick="completeOrder(${o.id})">✔ Zrealizowane</button></div>`;
+  if (o.status === 'completed') return `<div class="row" style="margin-top:6px">
+      <div class="mut grow">Zrealizowane ${who(o.completed_at, o.completed_by)}</div>
+      ${role === 'owner' ? `<button class="ghost sm" style="flex:0" title="Usuń (tylko właściciel)" onclick="deleteOrder(${o.id})">🗑</button>` : ''}</div>`;
+  return `<div class="row" style="margin-top:6px">
+      <div class="mut grow">Anulowane ${who(o.decided_at, o.decided_by)}</div>
+      <button class="ghost sm" style="flex:0" onclick="reopenOrder(${o.id})">Przywróć</button>
+      <button class="ghost sm" style="flex:0" onclick="deleteOrder(${o.id})">🗑</button></div>`;
+}
+async function completeOrder(id) {
+  if (!confirmSafe('Oznaczyć jako zrealizowane? Potem nie będzie można już edytować ani anulować.')) return;
+  try { await api('mag_admin_complete_order', { p_id: id }); } catch (e) { alertSafe(e.message); }
+  loadOrders();
 }
 
 /* --- edycja zamówienia --- */
@@ -848,7 +869,8 @@ async function updatePendingCount(n) {
   $('pendCnt').textContent = n; $('pendCnt').classList.toggle('hide', !n);
 }
 async function decide(id, approve) {
-  if (!approve && !confirmSafe('Anulować to zamówienie? Zarezerwowane sztuki wrócą do puli.')) return;
+  const ord = ordersCache.find(x => x.id === id);
+  if (!approve && !confirmSafe(ord && ord.status === 'approved' ? 'Anulować zatwierdzone zamówienie? Sztuki wrócą na stan.' : 'Anulować to zamówienie? Zarezerwowane sztuki wrócą do puli.')) return;
   try { await api('mag_admin_decide_order', { p_id: id, p_approve: approve }); }
   catch (e) { alertSafe(e.message); }
   loadOrders(); refreshStock();
@@ -861,9 +883,12 @@ async function reopenOrder(id) {
   loadOrders(); refreshStock();
 }
 async function deleteOrder(id) {
-  if (!confirmSafe('Usunąć to zamówienie na zawsze?')) return;
+  const ord = ordersCache.find(x => x.id === id);
+  const msg = !ord ? 'Usunąć to zamówienie?' : ord.status === 'approved' ? 'Usunąć zatwierdzone zamówienie? Sztuki wrócą na stan.'
+    : ord.status === 'completed' ? 'Usunąć zrealizowane zamówienie? Towar został już wydany, więc stan się nie zmieni.' : 'Usunąć to zamówienie na zawsze?';
+  if (!confirmSafe(msg)) return;
   try { await api('mag_admin_delete_order', { p_id: id }); } catch (e) { alertSafe(e.message); }
-  loadOrders();
+  loadOrders(); refreshStock();
 }
 
 let lastCode = null;
@@ -1503,7 +1528,7 @@ const dSort = l => l.slice().sort((a,b) => a.name.localeCompare(b.name) || a.fla
 async function demoRpc(fn, a) {
   await new Promise(r => setTimeout(r, 120));
   const who = fn.startsWith('mag_op_') ? 'ola' : 'właściciel';
-  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes|customers|customer|save_customer)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
+  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes|customers|customer|save_customer|complete_order)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
   const fail = m => { throw new Error(m); };
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
@@ -1526,8 +1551,12 @@ async function demoRpc(fn, a) {
       .filter(o => who !== 'ola' || o.warehouse === 'PL').slice().reverse().map(o => {
       const k = D.codes.find(x => x.id === o.code_id) || {};
       return { ...o, customer_nick:(D.customers.find(x => x.id === o.customer_id) || {}).nick, code:o.code_text || k.code, warehouse:o.warehouse || k.warehouse, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+    case 'mag_admin_complete_order': { const o = D.orders.find(x => x.id === a.p_id);
+      if (o.status !== 'approved') fail('Najpierw zatwierdź zamówienie.'); o.status = 'completed'; o.completed_at = new Date().toISOString(); o.completed_by = who; return null; }
     case 'mag_admin_decide_order': {
       const o = D.orders.find(x => x.id === a.p_id);
+      if (o.status === 'completed') fail('Zamówienie jest już zrealizowane – nie można go zmienić.');
+      if (!a.p_approve && o.status === 'approved') { o.items.forEach(i => { D.products.find(x => x.id === i.product_id).stock += i.qty; }); o.status = 'rejected'; o.decided_by = who; return null; }
       if (a.p_approve) { for (const i of o.items) { const p = D.products.find(x => x.id === i.product_id); if (p.stock < i.qty) fail('Za mało na stanie: ' + p.flavor); }
         o.items.forEach(i => { const p = D.products.find(x => x.id === i.product_id); p.stock -= i.qty; dLog(p, -i.qty, who, 'zamówienie #' + o.id + ' (' + o.customer_name + ')'); }); }
       o.status = a.p_approve ? 'approved' : 'rejected'; o.decided_at = new Date().toISOString(); o.decided_by = who; return null;
@@ -1562,11 +1591,12 @@ async function demoRpc(fn, a) {
     case 'mag_admin_codes': return D.codes.filter(k => who !== 'ola' || k.warehouse === 'PL').slice().reverse().map(k => ({ ...k, nick:(D.customers.find(x => x.id === k.customer_id) || {}).nick, orders:D.orders.filter(o => o.code_id === k.id).length }));
     case 'mag_admin_edit_order': {
       const o = D.orders.find(x => x.id === a.p_id);
-      if (o.status !== 'pending') fail('Można edytować tylko zamówienie, które czeka.');
+      if (o.status !== 'pending' && o.status !== 'approved') fail('Zrealizowanego ani anulowanego zamówienia nie można edytować.');
       const old = o.items; o.items = [];
+      if (o.status === 'approved') old.forEach(i => { D.products.find(x => x.id === i.product_id).stock += i.qty; });
       for (const i of a.p_items) { const p = D.products.find(x => x.id === i.id);
         if (i.qty > p.stock - dReserved(p.id)) { o.items = old; fail('Za mało sztuk: ' + p.flavor); }
-        o.items.push({ product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }); }
+        o.items.push({ product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }); if (o.status === 'approved') p.stock -= i.qty; }
       o.pickup = a.p_pickup; o.message = a.p_message; return null;
     }
     case 'mag_admin_reopen_order': {
@@ -1576,7 +1606,8 @@ async function demoRpc(fn, a) {
     }
     case 'mag_admin_delete_order': {
       const o = D.orders.find(x => x.id === a.p_id);
-      if (o.status === 'approved') fail('Najpierw cofnij zatwierdzenie (sztuki wrócą na stan), potem usuń.');
+      if (o.status === 'completed' && who === 'ola') fail('Zrealizowane zamówienie może usunąć tylko właściciel.');
+      if (o.status === 'approved') o.items.forEach(i => { D.products.find(x => x.id === i.product_id).stock += i.qty; });
       D.orders = D.orders.filter(x => x.id !== a.p_id); return null;
     }
     case 'mag_admin_delete_codes': {
