@@ -379,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.1 · 10.12.2026
+    Vape · wersja 5.2 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1367,7 +1367,29 @@ function renderDeliveries() {
   window._plan = plan;
   updateDelivBadge();
   if (!plan.length) { $('dList').innerHTML = `<div class="card mut">Brak produktów w magazynie.</div>`; return; }
-  $('dList').innerHTML = plan.map((m, mi) => {
+  // numeracja wszystkich zamówień (obu firm) od najpilniejszego: najwięcej smaków bez stanu, potem najmniejszy średni stan;
+  // w obrębie jednej firmy kolejne zamówienia zawsze po kolei; firma z dostawą w drodze – na końcu
+  const score = (m, b) => [m.transit.length ? 1 : 0, -b.filter(l => l.avail <= 0).length, b.reduce((a, l) => a + l.avail, 0) / b.length];
+  const better = (x, y) => { for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] < y[i]; return false; };
+  const ptr = plan.map(() => 0), order = [];
+  for (;;) {
+    let best = -1, bs = null;
+    plan.forEach((m, mi) => { if (ptr[mi] < m.batches.length) { const sc = score(m, m.batches[ptr[mi]]); if (best < 0 || better(sc, bs)) { best = mi; bs = sc; } } });
+    if (best < 0) break;
+    const b = plan[best].batches[ptr[best]]; b.num = order.length + 1; order.push({ m: plan[best], b }); ptr[best]++;
+  }
+  const pcsOf = b => b.reduce((a, l) => a + l.boxes, 0) * r.box;
+  const summary = order.length ? `
+    <div class="card">
+      <h2>📋 Kolejność zamówień</h2>
+      ${order.map(({ m, b }) => `<div class="log">
+        <b style="min-width:34px;font-size:16px;color:${b.num === 1 && !m.transit.length ? 'var(--ok)' : 'var(--txt)'}">#${b.num}</b>
+        <div class="grow"><b>${esc(m.name)}</b> · ${pcsOf(b)} szt.<br>
+          <span class="mut">${b.filter(l => l.avail <= 0).length} bez stanu · ${b.map(l => esc(l.flavor)).join(', ')}</span></div>
+        ${m.transit.length ? '<span class="badge b-completed" style="flex:0;white-space:nowrap">po dostawie</span>' : ''}</div>`).join('')}
+    </div>` : '';
+  const firstNum = m => m.batches.length ? m.batches[0].num : 1e9;
+  $('dList').innerHTML = summary + plan.map((m, mi) => ({ m, mi })).sort((a, b) => (b.m.transit.length - a.m.transit.length) || firstNum(a.m) - firstNum(b.m)).map(({ m, mi }) => {
     let html = '';
     // dostawy w drodze
     m.transit.forEach(d => { html += `
@@ -1385,11 +1407,11 @@ function renderDeliveries() {
       const b = m.batches[0], pcs = b.reduce((a, l) => a + l.boxes, 0) * r.box;
       html += m.transit.length ? `
       <div class="card" style="padding:12px 16px;opacity:.85">
-        <b>${esc(m.name)} – następne zamówienie (po dostawie)</b>
+        <b>#${b.num} · ${esc(m.name)} – następne zamówienie (po dostawie)</b>
         <div class="mut">${pcs} szt.: ${b.map(l => esc(l.flavor) + ' ×' + l.boxes * r.box).join(', ')}</div>
       </div>` : `
       <div class="card" style="border-color:#1f5a3a">
-        <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ Zamów teraz</h2><span class="badge b-approved" style="flex:0">${pcs} szt.</span></div>
+        <div class="row"><h2 class="grow" style="margin:0;color:var(--ok)">✅ #${b.num} · Zamów ${b.num === 1 ? 'najpierw' : 'teraz'}</h2><span class="badge b-approved" style="flex:0">${pcs} szt.</span></div>
         <h3>${esc(m.name)}</h3>
         ${b.map(l => lineHtml(l, r)).join('')}
         <div class="row" style="margin-top:10px">
@@ -1403,7 +1425,7 @@ function renderDeliveries() {
         <b>${esc(m.name)} – kolejka</b>
         <div class="mut">${later > 0 ? `Potem jeszcze ${later} ${later === 1 ? 'zamówienie' : later < 5 ? 'zamówienia' : 'zamówień'} po ${r.order} szt. ` : ''}${m.restPieces ? `${later > 0 ? '+ ' : ''}${m.restPieces} szt. czeka, aż uzbiera się ${r.order}` : ''}.</div>
         ${later > 0 ? `<details style="margin-top:6px"><summary class="mut">Pokaż kolejne zamówienia</summary>
-          ${m.batches.slice(1).map((b, i) => `<div class="mut" style="margin-top:6px"><b style="color:var(--txt)">${i + 2}.</b> ${b.map(l => esc(l.flavor) + ' ×' + l.boxes * r.box).join(', ')}</div>`).join('')}</details>` : ''}
+          ${m.batches.slice(1).map(b => `<div class="mut" style="margin-top:6px"><b style="color:var(--txt)">#${b.num}</b> ${b.map(l => esc(l.flavor) + ' ×' + l.boxes * r.box).join(', ')}</div>`).join('')}</details>` : ''}
       </div>`;
     if (!html) html = `<div class="card" style="padding:12px 16px"><b>${esc(m.name)}</b><div class="mut">${m.needAny ? '' : `Żaden smak nie spadł do ${r.low} szt. 👍`}</div></div>`;
     return html;
