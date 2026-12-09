@@ -102,6 +102,13 @@
   .prod.pressing{background:var(--card2)}
   @keyframes spin { to { transform: rotate(360deg) } }
   .iconbtn.spin{animation:spin .8s linear infinite}
+  .bar{height:10px;border-radius:0 4px 4px 0;background:var(--acc);min-width:2px}
+  .vbars{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line);padding-top:6px}
+  .vbars div{flex:1;background:var(--acc);border-radius:4px 4px 0 0;min-height:1px;position:relative}
+  .vbars div.zero{background:var(--line)}
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .kpi b{display:block;font-size:24px}
   .iconbtn{position:relative;width:40px;height:36px;padding:0;font-size:18px;line-height:1}
   .iconbtn.on{border-color:var(--acc);color:var(--acc)}
   .iconbtn .cnt{position:absolute;top:-6px;right:-6px;margin:0}
@@ -295,6 +302,13 @@
       </div>
     </div>
 
+    <div id="tStats" class="hide">
+      <div class="seg" id="sPeriod" style="margin-bottom:14px">
+        <button data-d="7">7 dni</button><button data-d="30" class="on">30 dni</button><button data-d="90">90 dni</button><button data-d="0">Wszystko</button>
+      </div>
+      <div id="statsBody"></div>
+    </div>
+
     <div id="tDeliveries" class="hide">
       <div class="seg hide" id="dWhSeg" style="margin-bottom:14px">
         <button data-wh="PL">🇵🇱 Polska</button><button data-wh="NO">🇳🇴 Norwegia</button>
@@ -365,7 +379,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 4.5 · 10.12.2026
+    Vape · wersja 4.6 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -738,7 +752,7 @@ function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   editing = null; prodEditId = null;
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
-  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries'].forEach(x => $(x).classList.toggle('hide', x !== panel));
+  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries','tStats'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   curTab = t;
   $('accCard').classList.toggle('hide', t !== 'accounts');
   $('logCard').classList.toggle('hide', t !== 'history');
@@ -750,6 +764,7 @@ function tab(t) {
   if (t === 'history') loadLog();
   if (t === 'customers') { custDetail = null; loadCustomers(); }
   if (t === 'deliveries') loadDeliveries();
+  if (t === 'stats') loadStats();
   if (t === 'codes') loadCustomerSelect();
 }
 
@@ -1398,6 +1413,84 @@ function updateDelivBadge() {
   el.textContent = n; el.classList.toggle('hide', !n);
 }
 
+/* --- statystyki (tylko właściciel) --- */
+let statDays = parseInt(store.get('vape-sdays') || '30', 10), statData = null;
+async function loadStats() {
+  document.querySelectorAll('#sPeriod button').forEach(b => b.classList.toggle('on', +b.dataset.d === statDays));
+  try { statData = await rpc('mag_admin_stats', { p_days: statDays || null }); renderStats(); }
+  catch (e) { $('statsBody').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+function renderStats() {
+  const rows = statData.rows || [], stock = statData.stock || [];
+  const sum = a => a.reduce((x, r) => x + r.q, 0);
+  const pieces = sum(rows), orders = new Set(rows.map(r => r.o)).size, custs = new Set(rows.map(r => r.c || 'n:' + r.cn)).size;
+  const first = rows.length ? Math.min(...rows.map(r => +new Date(r.at))) : Date.now();
+  // tempo liczone od pierwszej sprzedaży w okresie (krótka historia nie zaniża średniej)
+  const sinceFirst = Math.max(1, Math.ceil((Date.now() - first) / 864e5));
+  const spanDays = statDays ? Math.min(statDays, sinceFirst) : sinceFirst;
+  const perWeek = pieces / spanDays * 7;
+  const f1 = x => (Math.round(x * 10) / 10).toLocaleString('pl-PL');
+  if (!rows.length) { $('statsBody').innerHTML = '<div class="card mut">Brak sprzedaży w tym okresie (liczą się zamówienia zatwierdzone i zrealizowane).</div>'; return; }
+
+  // smaki
+  const byFlavor = {};
+  rows.forEach(r => { const k = r.p || r.m + '|' + r.f; (byFlavor[k] = byFlavor[k] || { m: r.m, f: r.f, p: r.p, q: 0, orders: new Set() }).q += r.q; byFlavor[k].orders.add(r.o); });
+  const flv = Object.values(byFlavor).sort((a, b) => b.q - a.q);
+  const maxQ = flv[0].q;
+  // modele
+  const byModel = {}; rows.forEach(r => byModel[r.m] = (byModel[r.m] || 0) + r.q);
+  // dni / tygodnie
+  const buckets = [], weekly = spanDays > 45, n = weekly ? Math.ceil(spanDays / 7) : spanDays;
+  const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - (weekly ? n * 7 - 1 : n - 1));
+  for (let i = 0; i < n; i++) { const d = new Date(start); d.setDate(d.getDate() + i * (weekly ? 7 : 1)); buckets.push({ d, q: 0 }); }
+  rows.forEach(r => { const i = Math.floor((new Date(r.at) - start) / 864e5 / (weekly ? 7 : 1)); if (buckets[i]) buckets[i].q += r.q; });
+  const maxB = Math.max(1, ...buckets.map(b => b.q));
+  const dLabel = d => d.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
+  // klienci
+  const byCust = {};
+  rows.forEach(r => { const k = r.c || 'n:' + r.cn; const c = byCust[k] = byCust[k] || { name: r.nick || r.cn, q: 0, orders: new Set(), last: 0, top: {} };
+    c.q += r.q; c.orders.add(r.o); c.last = Math.max(c.last, +new Date(r.at)); c.top[r.f] = (c.top[r.f] || 0) + r.q; });
+  const cust = Object.values(byCust).sort((a, b) => b.q - a.q);
+
+  $('statsBody').innerHTML = `
+    <div class="kpis">
+      <div class="kpi"><span class="mut">Sprzedane sztuki</span><b>${pieces}</b></div>
+      <div class="kpi"><span class="mut">Zamówienia</span><b>${orders}</b></div>
+      <div class="kpi"><span class="mut">Średnio na tydzień</span><b>${f1(perWeek)} <span class="mut" style="font-size:14px">szt.</span></b></div>
+      <div class="kpi"><span class="mut">Na klienta</span><b>${f1(pieces / custs)} <span class="mut" style="font-size:14px">szt.</span></b>
+        <span class="mut" style="font-size:12px">${custs} klientów · ${f1(pieces / orders)} szt./zam.</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Sprzedaż ${weekly ? 'tygodniowo' : 'dziennie'} (szt.)</h2>
+      <div class="vbars">${buckets.map(b => `<div class="${b.q ? '' : 'zero'}" style="height:${Math.max(1, b.q / maxB * 100)}%" title="${dLabel(b.d)}: ${b.q} szt." onclick="this.parentNode.nextElementSibling.textContent='${dLabel(b.d)}${weekly ? ' (tydzień)' : ''}: ${b.q} szt.'"></div>`).join('')}</div>
+      <div class="mut" style="margin-top:6px;min-height:18px">Stuknij słupek, żeby zobaczyć dzień. Najwięcej: ${Math.max(...buckets.map(b => b.q))} szt.</div>
+      <div class="row mut" style="font-size:12px;margin-top:2px"><span>${dLabel(buckets[0].d)}</span><span style="text-align:right">${dLabel(buckets[buckets.length - 1].d)}</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Najczęściej brane smaki</h2>
+      <div class="mut" style="margin:-6px 0 8px">${Object.entries(byModel).sort((a, b) => b[1] - a[1]).map(([m, q]) => `${esc(m)}: <b style="color:var(--txt)">${q}</b> szt.`).join(' · ')}</div>
+      ${flv.map((x, i) => {
+        const st = stock.find(s => s.p === x.p), rate = x.q / spanDays;
+        const left = st && rate > 0 ? Math.floor(st.s / rate) : null;
+        return `<div style="padding:8px 0;border-top:${i ? '1px solid var(--line)' : '0'}">
+          <div class="row"><div class="grow"><b>${i + 1}. ${esc(x.f)}</b> <span class="mut">${esc(x.m)}</span></div><b style="flex:0;white-space:nowrap">${x.q} szt.</b></div>
+          <div class="bar" style="width:${x.q / maxQ * 100}%;margin:5px 0"></div>
+          <div class="mut" style="font-size:12px">${f1(x.q / spanDays * 7)} szt./tydz. · ${x.orders.size} zam.${st ? (st.s <= 0 ? ' · <span class="low">brak na stanie</span>' : ` · na stanie ${st.s}` + (left !== null ? ` · starczy na ~${Math.max(1, left)} ${Math.max(1, left) === 1 ? 'dzień' : 'dni'}` : '')) : ''}</div>
+        </div>`; }).join('')}
+    </div>
+
+    <div class="card">
+      <h2>Klienci</h2>
+      ${cust.map((c, i) => `<div class="item">
+        <div class="info"><div class="name">${i + 1}. ${esc(c.name)}</div>
+          <div class="mut">${c.orders.size} zam. · ${f1(c.q / c.orders.size)} szt./zam. · ostatnio ${fmt(c.last)}<br>lubi: ${Object.entries(c.top).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([f, q]) => esc(f) + ' ×' + q).join(', ')}</div></div>
+        <b style="white-space:nowrap">${c.q} szt.</b></div>`).join('')}
+    </div>
+    <p class="mut" style="text-align:center">Liczą się zamówienia zatwierdzone i zrealizowane, według daty zatwierdzenia.</p>`;
+}
+
 /* --- klienci --- */
 let curTab = 'orders', custAll = [], custDetail = null;
 const nickTag = (nick, name) => nick && nick !== name ? ` <span class="mut" style="font-weight:400">(${esc(nick)})</span>` : '';
@@ -1500,6 +1593,7 @@ async function refreshNow() {
   if (curTab === 'customers') jobs.push(custDetail ? openCustomer(custDetail.customer.id) : loadCustomers());
   if (curTab === 'history') jobs.push(loadLog());
   if (curTab === 'deliveries') jobs.push(loadDeliveries());
+  if (curTab === 'stats') jobs.push(loadStats());
   if (curTab === 'accounts') jobs.push(loadAccounts());
   await Promise.allSettled(jobs);
   await new Promise(r => setTimeout(r, 300));
@@ -1515,6 +1609,7 @@ function buildMenu(isOwner, username) {
     <div class="menu hide" id="menu">
       <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
       <button data-act="customers">🧑 Klienci</button>
+      ${isOwner ? '<button data-act="stats">📊 Statystyki</button>' : ''}
       ${isOwner ? '<button data-act="deliveries">🚚 Dostawy <span id="delivCnt" class="cnt hide" style="background:var(--ok)"></span></button>' : ''}
       <button data-act="add">➕ Dodaj produkt</button>
       <button data-act="bell" id="bellBtn">🔕 Włącz powiadomienia</button>
@@ -1534,6 +1629,7 @@ function menuAct(a) {
   else if (a === 'accounts') tab('accounts');
   else if (a === 'customers') tab('customers');
   else if (a === 'deliveries') tab('deliveries');
+  else if (a === 'stats') tab('stats');
   else if (a === 'history') tab('history');
   else if (a === 'rename') renameOp();
   else if (a === 'logout') logout();
@@ -1702,6 +1798,15 @@ async function demoRpc(fn, a) {
       return used ? 'hidden' : 'deleted';
     }
     case 'mag_admin_stock_log': return D.log.slice(0, 50);
+    case 'mag_admin_stats': {
+      const rows = [], fl = D.products, now = Date.now();
+      let oid = 500;
+      for (let d = 0; d < 40; d++) for (let k = 0; k < (d % 3) + 1; k++) {
+        const p = fl[(d * 3 + k) % fl.length]; oid++;
+        rows.push({ o: oid, at: new Date(now - d * 864e5 - k * 36e5).toISOString(), c: (d + k) % 4 + 1, cn: ['Test','Ania','Kuba','Zosia'][(d + k) % 4], nick: ['Test','Ania z bloku','Kuba z siłowni','Zosia'][(d + k) % 4], p: p.id, m: p.name, f: p.flavor, q: (d + k) % 3 + 1 });
+      }
+      return { rows: rows.filter(r => !a.p_days || new Date(r.at) > new Date(now - a.p_days * 864e5)), stock: fl.map(p => ({ p: p.id, m: p.name, f: p.flavor, s: p.stock })) };
+    }
     case 'mag_admin_supply_list': return (D.supply || []).slice().reverse();
     case 'mag_admin_supply_create': { D.supply = D.supply || []; const items = a.p_items.map(i => ({ ...i, flavor: D.products.find(p => p.id === i.product_id).flavor }));
       D.supply.push({ id: ++D.seq, model: a.p_model, items, pieces: items.reduce((x, i) => x + i.qty, 0), status: 'ordered', created_at: new Date().toISOString() }); return D.seq; }
@@ -1763,6 +1868,7 @@ $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kCust').onchange = custSelChanged;
+document.querySelectorAll('#sPeriod button').forEach(b => b.onclick = () => { statDays = +b.dataset.d; store.set('vape-sdays', String(statDays)); loadStats(); });
 document.querySelectorAll('#dWhSeg button').forEach(b => b.onclick = () => { delivWh = b.dataset.wh; store.set('vape-dwh', delivWh); renderDeliveries(); });
 [['dLow', 'vape-dlow'], ['dMin', 'vape-dtarget2'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
   const v = parseInt($(id).value, 10); if (v >= 0 && !isNaN(v)) store.set(key, String(v)); renderDeliveries(); });
