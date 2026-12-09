@@ -542,12 +542,15 @@ let codeInfo = null;
 // odświeżenie statusu u klienta – kręcące się kółko i ✓, żeby było widać, że coś się dzieje
 async function refreshStatus() {
   const b = $('statusBtn'); if (!b || b.disabled) return;
-  b.disabled = true; b.querySelector('.spinIco').classList.add('spinning');
+  const spin = on => { const x = $('statusBtn'); if (!x) return; x.disabled = on; x.querySelector('.spinIco').classList.toggle('spinning', on); };
+  spin(true);
   const t0 = Date.now();
   try { await loadShop(); } catch (e) {}
+  spin(true);                                  // lista się przerysowała – kręć dalej na nowym przycisku
   await new Promise(r => setTimeout(r, Math.max(0, 700 - (Date.now() - t0))));
-  const nb = $('statusBtn');                  // lista się przerysowała – nowy przycisk
-  if (nb) { nb.querySelector('.spinIco').textContent = '✓'; setTimeout(() => { const x = nb.querySelector('.spinIco'); if (x) x.textContent = '⟳'; }, 1500); }
+  spin(false);
+  const x = $('statusBtn'); if (x) { x.querySelector('.spinIco').textContent = '✓'; setTimeout(() => { const y = $('statusBtn'); if (y) y.querySelector('.spinIco').textContent = '⟳'; }, 1500); }
+}
 }
 function renderCodeInfo() {
   if (!codeInfo) return;
