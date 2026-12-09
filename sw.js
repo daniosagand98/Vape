@@ -1,12 +1,21 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-2.1';
+const CACHE = 'vape-2.2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const keys = await caches.keys();
+    const upgraded = keys.some(k => k !== CACHE);          // była starsza wersja aplikacji
+    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+    if (upgraded) {                                          // przeładuj otwarte okna, żeby od razu była nowa wersja
+      const wins = await self.clients.matchAll({ type: 'window' });
+      for (const w of wins) { try { await w.navigate(w.url); } catch (_) {} }
+    }
+  })());
 });
 // Najpierw sieć (zawsze świeża wersja), z pamięci tylko bez internetu. Zapytania do bazy idą bez zmian.
 self.addEventListener('fetch', e => {
