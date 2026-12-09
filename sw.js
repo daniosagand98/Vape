@@ -1,5 +1,5 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-1.8';
+const CACHE = 'vape-1.9';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(fetch(r).then(res => {
+  e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => {   // zawsze pytaj serwer o najnowszą wersję
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
     return res;
   }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html'))));

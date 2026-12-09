@@ -98,7 +98,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div id="demoBar" class="demo hide">Tryb podglądu — przykładowe dane, nic się nie zapisuje. Kod testowy: <b>DEMO12</b> ·
+  <div id="demoBar" class="demo hide">Tryb podglądu — przykładowe dane, nic się nie zapisuje. Kod testowy: <b>DEMO12</b> (NO) / <b>DEMOPL</b> (PL) ·
     <a href="#admin">panel właściciela</a> · <a href="#operator">panel operatora</a> · <a href="#">klient</a></div>
   <header>
     <h1 id="title"><span>V</span>ape</h1>
@@ -212,6 +212,10 @@
           </select>
           <input id="kCustom" class="hide" type="number" min="0.1" step="0.5" placeholder="godzin">
         </div>
+        <div id="kWhBox">
+          <label>Magazyn, który zobaczy klient</label>
+          <div class="seg" id="kWhSeg"><button data-wh="NO" class="on">🇳🇴 Norwegia</button><button data-wh="PL">🇵🇱 Polska</button></div>
+        </div>
         <label class="chk"><input id="kOnce" type="checkbox" checked> Jednorazowy (wygasa po jednym zamówieniu)</label>
         <div style="height:14px"></div>
         <button id="kGen" class="full">Generuj kod</button>
@@ -232,6 +236,10 @@
     </div>
 
     <div id="tStock" class="hide">
+      <div class="seg" id="whSeg" style="margin-bottom:14px">
+        <button data-wh="NO">🇳🇴 Norwegia</button>
+        <button data-wh="PL">🇵🇱 Polska</button>
+      </div>
       <div class="card">
         <h2>Dodaj produkt</h2>
         <div class="row">
@@ -296,8 +304,8 @@
 
 
   <footer id="foot">
-    Vape · wersja 1.8 · 09.12.2026
-    <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
+    Vape · wersja 1.9 · 09.12.2026
+    <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
 
@@ -456,8 +464,8 @@ function authMode(m) {
 }
 
 async function panelStart() {
-  $('adminLink').textContent = 'Strona dla klientów';
   $('adminLink').href = location.pathname;
+  $('adminLink').classList.remove('hide');
   if (DEMO) return location.hash === '#operator' ? openOper('demo-op') : openAdmin();
   if (opToken) return openOper(opToken);
   const { data: { session } } = await sb.auth.getSession();
@@ -566,7 +574,7 @@ function renderOrders() {
   $('orderList').innerHTML = ordersCache.length ? ordersCache.map(o => editing && editing.id === o.id ? editorHtml(o) : `
     <div class="order" style="${o.status === 'pending' ? '' : 'opacity:.72'}">
       <div class="row"><b class="grow">${esc(o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
-      <div class="mut">#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}</div>
+      <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)} · kod ${esc(o.code)}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
         ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
@@ -592,7 +600,7 @@ async function getProducts() {
 }
 async function startEdit(id) {
   const o = ordersCache.find(x => x.id === id); if (!o) return;
-  try { editProducts = await getProducts(); } catch (e) { return alertSafe(e.message); }
+  try { editProducts = (await getProducts()).filter(p => !o.warehouse || (p.warehouse || o.warehouse) === o.warehouse); } catch (e) { return alertSafe(e.message); }
   const q = Object.fromEntries((o.items || []).map(i => [i.product_id, i.qty]));
   editing = { id, items: { ...q }, orig: q, pickup: o.pickup || '', message: o.message || '', names: Object.fromEntries((o.items || []).map(i => [i.product_id, i])) };
   renderOrders();
@@ -673,10 +681,12 @@ async function genCode() {
   if (!$('kLabel').value.trim()) { $('kErr').textContent = 'Wpisz imię osoby.'; $('kLabel').focus(); return; }
   $('kGen').disabled = true;
   try {
-    const r = await api('mag_admin_create_code', { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked });
+    const args = { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked };
+    if (role === 'owner') args.p_warehouse = codeWh;
+    const r = await api('mag_admin_create_code', args);
     lastCode = r;
     $('kCode').textContent = r.code;
-    $('kExp').textContent = 'Ważny do ' + fmt(r.expires_at) + (r.one_time ? ' · jednorazowy' : '');
+    $('kExp').textContent = whTag(r.warehouse) + 'Ważny do ' + fmt(r.expires_at) + (r.one_time ? ' · jednorazowy' : '');
     $('kOut').classList.remove('hide');
     $('kLabel').value = '';
     loadCodes();
@@ -699,7 +709,7 @@ async function loadCodes() {
       const active = st[0] === 'Aktywny';
       return `<div class="item">
         <div class="info"><div class="name" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${esc(c.code)}</div>
-          <div class="mut">${c.label ? esc(c.label) + ' · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
+          <div class="mut">${whTag(c.warehouse)}${c.label ? esc(c.label) + ' · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
         <span class="badge ${st[1]}">${st[0]}</span>
         ${active ? `<button class="ghost sm" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
       </div>`;
@@ -713,15 +723,22 @@ async function revoke(id) {
 }
 
 let stockAll = [];
+const WH_FLAG = { NO: '🇳🇴', PL: '🇵🇱' };
+const whTag = w => role === 'owner' && w ? WH_FLAG[w] + ' ' : '';
+let stockWh = store.get('vape-wh') === 'PL' ? 'PL' : 'NO', codeWh = 'NO';
+function setSeg(id, v) { document.querySelectorAll('#' + id + ' button').forEach(b => b.classList.toggle('on', b.dataset.wh === v)); }
 function fillModels(list) {
   $('modelList').innerHTML = [...new Set(list.map(p => p.name))].map(n => `<option value="${esc(n)}">`).join('');
 }
 async function loadStock() {
-  try { stockAll = await rpc('mag_admin_products'); fillModels(stockAll); renderStock(); }
+  try { stockAll = await rpc('mag_admin_products'); renderStock(); }
   catch (e) { $('stockList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function renderStock() {
-  const list = sortList(stockAll.filter(p => match(p, $('sSearch').value)));
+  setSeg('whSeg', stockWh);
+  const inWh = stockAll.filter(p => (p.warehouse || 'NO') === stockWh);
+  fillModels(inWh);
+  const list = sortList(inWh.filter(p => match(p, $('sSearch').value)));
   let html = '', last = null;
   list.forEach(p => {
     if (sortMode === 'model' && p.name !== last) { html += `<h3>${esc(p.name)}</h3>`; last = p.name; }
@@ -737,7 +754,7 @@ function renderStock() {
         </div>
       </div>`;
   });
-  $('stockList').innerHTML = html || '<p class="mut">Brak produktów.</p>';
+  $('stockList').innerHTML = html || `<p class="mut">Brak produktów w magazynie ${stockWh === 'PL' ? 'Polska' : 'Norwegia'}.</p>`;
 }
 async function saveProd(id, active, reactivate) {
   try {
@@ -755,7 +772,7 @@ async function addProd() {
   $('pErr').textContent = '';
   try {
     await rpc('mag_admin_save_product', { p_id: null, p_name: $('pName').value, p_flavor: $('pFlavor').value,
-      p_stock: parseInt($('pStock').value, 10), p_active: true });
+      p_stock: parseInt($('pStock').value, 10), p_active: true, p_warehouse: stockWh });
     $('pFlavor').value = ''; $('pStock').value = 0; $('pFlavor').focus();
     loadStock(); loadLog();
   } catch (e) { $('pErr').textContent = e.message; }
@@ -806,6 +823,7 @@ async function openOper(tok) {
     $('bellBtn').onclick = toggleBell; updateBell();
     $('logoutOp').onclick = async () => { try { await rpc('mag_op_logout', { p_token: opToken }); } catch (e) {} store.del('vape-op'); location.reload(); };
     $('opName').onclick = renameOp;
+    $('kWhBox').classList.add('hide');
     show('vAdmin'); tab('orders'); renderOp();
   } catch (e) {
     role = 'owner';
@@ -930,7 +948,10 @@ function refreshPanel() {
 setInterval(refreshPanel, 30000);
 document.addEventListener('visibilitychange', refreshPanel);
 if ('serviceWorker' in navigator && !DEMO && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').then(() => updateBell()).catch(() => {});
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { updateBell(); reg.update().catch(() => {}); }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded && !editing) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'vape-push') refreshPanel(); });
 }
 
@@ -944,11 +965,14 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+'
 const D = {
   products: [
     ['Vapen Flow 40000','Blueberry Ice',4],['Vapen Flow 40000','Watermelon Ice',2],['Vapen Flow 40000','Love 66',0],['Vapen Flow 40000','Miami Mint',6],
-    ['HiFancy Dream 45K','Cola Ice',3],['HiFancy Dream 45K','Strawberry Banana',1],['HiFancy Dream 45K','Lemon Lime',0]
-  ].map((x, i) => ({ id:i+1, name:x[0], flavor:x[1], stock:x[2], active:true })),
-  codes: [{ id:1, code:'DEMO12', label:'Test', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:true, used_at:null, revoked:false, created_at:new Date().toISOString() }],
+    ['HiFancy Dream 45K','Cola Ice',3,'PL'],['HiFancy Dream 45K','Strawberry Banana',1,'PL'],['HiFancy Dream 45K','Lemon Lime',0,'PL']
+  ].map((x, i) => ({ id:i+1, name:x[0], flavor:x[1], stock:x[2], active:true, warehouse:x[3] || 'NO' })),
+  codes: [{ id:1, code:'DEMO12', label:'Test', warehouse:'NO', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:true, used_at:null, revoked:false, created_at:new Date().toISOString() },
+          { id:2, code:'DEMOPL', label:'Ania', warehouse:'PL', created_by:'ola', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:false, used_at:null, revoked:false, created_at:new Date().toISOString() }],
   orders: [{ id:1, code_id:1, customer_name:'Kuba', pickup:'jutro po 16', message:'', status:'pending', created_at:new Date(Date.now()-36e5).toISOString(), decided_at:null,
-             items:[{ product_id:4, name:'Vapen Flow 40000', flavor:'Miami Mint', qty:2 }] }],
+             items:[{ product_id:4, name:'Vapen Flow 40000', flavor:'Miami Mint', qty:2 }] },
+           { id:2, code_id:2, customer_name:'Ania', pickup:'sobota', message:'', status:'pending', created_at:new Date(Date.now()-18e5).toISOString(), decided_at:null,
+             items:[{ product_id:5, name:'HiFancy Dream 45K', flavor:'Cola Ice', qty:1 }] }],
   accounts: [{ id:1, username:'marek', role:'pending', created_at:new Date().toISOString() }, { id:2, username:'ola', role:'operator', created_at:new Date(Date.now()-864e5*3).toISOString() }],
   log: [], seq: 100
 };
@@ -965,7 +989,7 @@ async function demoRpc(fn, a) {
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
   switch (fn) {
     case 'mag_code_login': return { code:c.code, name:c.label, expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
-    case 'mag_products': return dSort(D.products.filter(p => p.active)).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
+    case 'mag_products': return dSort(D.products.filter(p => p.active && p.warehouse === (c.warehouse || 'NO'))).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, pickup:o.pickup, items:o.items }));
     case 'mag_place_order': {
       if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.');
@@ -977,9 +1001,10 @@ async function demoRpc(fn, a) {
       c.used_at = new Date().toISOString(); return { order_id:D.seq };
     }
     case 'mag_admin_check': return true;
-    case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status).slice().reverse().map(o => {
+    case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status)
+      .filter(o => who !== 'ola' || D.codes.find(x => x.id === o.code_id).warehouse === 'PL').slice().reverse().map(o => {
       const k = D.codes.find(x => x.id === o.code_id);
-      return { ...o, code:k.code, code_label:k.label, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+      return { ...o, code:k.code, code_label:k.label, warehouse:k.warehouse, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
     case 'mag_admin_decide_order': {
       const o = D.orders.find(x => x.id === a.p_id);
       if (a.p_approve) { for (const i of o.items) { const p = D.products.find(x => x.id === i.product_id); if (p.stock < i.qty) fail('Za mało na stanie: ' + p.flavor); }
@@ -988,10 +1013,10 @@ async function demoRpc(fn, a) {
     }
     case 'mag_admin_create_code': {
       const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 6; i++) s += al[Math.floor(Math.random()*32)];
-      const r = { id:++D.seq, code:s, label:a.p_label||'', expires_at:new Date(Date.now()+a.p_hours*36e5).toISOString(), one_time:a.p_one_time, used_at:null, revoked:false, created_at:new Date().toISOString(), created_by:who };
+      const r = { id:++D.seq, code:s, label:a.p_label||'', expires_at:new Date(Date.now()+a.p_hours*36e5).toISOString(), one_time:a.p_one_time, used_at:null, revoked:false, created_at:new Date().toISOString(), created_by:who, warehouse: who === 'ola' ? 'PL' : (a.p_warehouse || 'NO') };
       D.codes.push(r); return r;
     }
-    case 'mag_admin_codes': return D.codes.slice().reverse().map(k => ({ ...k, orders:D.orders.filter(o => o.code_id === k.id).length }));
+    case 'mag_admin_codes': return D.codes.filter(k => who !== 'ola' || k.warehouse === 'PL').slice().reverse().map(k => ({ ...k, orders:D.orders.filter(o => o.code_id === k.id).length }));
     case 'mag_admin_edit_order': {
       const o = D.orders.find(x => x.id === a.p_id);
       if (o.status !== 'pending') fail('Można edytować tylko zamówienie, które czeka.');
@@ -1016,7 +1041,7 @@ async function demoRpc(fn, a) {
     case 'mag_admin_save_product': {
       if (!String(a.p_name||'').trim()) fail('Podaj nazwę.');
       if (!(a.p_stock >= 0)) fail('Stan nie może być ujemny.');
-      if (a.p_id == null) { const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock, active:true }; D.products.push(p); dLog(p, p.stock, 'właściciel', 'nowy produkt'); return D.seq; }
+      if (a.p_id == null) { const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock, active:true, warehouse:a.p_warehouse || 'NO' }; D.products.push(p); dLog(p, p.stock, 'właściciel', 'nowy produkt'); return D.seq; }
       const p = D.products.find(x => x.id === a.p_id), old = p.stock;
       Object.assign(p, { name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock, active:a.p_active }); dLog(p, p.stock - old, 'właściciel', 'korekta'); return a.p_id;
     }
@@ -1034,7 +1059,7 @@ async function demoRpc(fn, a) {
     case 'mag_op_logout': return null;
     case 'mag_op_rename': return { username: String(a.p_new).trim().toLowerCase() };
     case 'mag_op_edit_product': Object.assign(D.products.find(x => x.id === a.p_id), { name: a.p_name.trim(), flavor: (a.p_flavor || '').trim() }); return null;
-    case 'mag_op_products': return { username:'ola', products:dSort(D.products.filter(p => p.active)).map(p => ({ ...p, reserved:dReserved(p.id) })) };
+    case 'mag_op_products': return { username:'ola', products:dSort(D.products.filter(p => p.active && p.warehouse === 'PL')).map(p => ({ ...p, reserved:dReserved(p.id) })) };
     case 'mag_op_adjust': {
       const p = D.products.find(x => x.id === a.p_id);
       if (p.stock + a.p_delta < 0) fail('Na stanie jest tylko ' + p.stock + ' szt.');
@@ -1042,7 +1067,7 @@ async function demoRpc(fn, a) {
     }
     case 'mag_op_add_product': {
       if (!String(a.p_name||'').trim()) fail('Podaj nazwę.');
-      const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock||0, active:true }; D.products.push(p); dLog(p, p.stock, 'ola', 'nowy produkt'); return p.id;
+      const p = { id:++D.seq, name:a.p_name.trim(), flavor:(a.p_flavor||'').trim(), stock:a.p_stock||0, active:true, warehouse:'PL' }; D.products.push(p); dLog(p, p.stock, 'ola', 'nowy produkt (PL)'); return p.id;
     }
   }
 }
@@ -1075,6 +1100,8 @@ document.querySelectorAll('.sortSel').forEach(s => {
   };
 });
 $('sSearch').oninput = renderStock;
+document.querySelectorAll('#whSeg button').forEach(b => b.onclick = () => { stockWh = b.dataset.wh; store.set('vape-wh', stockWh); renderStock(); });
+document.querySelectorAll('#kWhSeg button').forEach(b => b.onclick = () => { codeWh = b.dataset.wh; setSeg('kWhSeg', codeWh); });
 $('opSearch').oninput = renderOp;
 $('oAdd').onclick = opAdd;
 window.addEventListener('hashchange', () => location.reload());
