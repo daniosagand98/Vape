@@ -101,7 +101,6 @@
       <h2>Wpisz kod dostępu</h2>
       <p class="mut">Kod jest ważny tylko przez określony czas.</p>
       <input id="codeIn" class="codein" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="••••••">
-      <label class="chk"><input id="age18" type="checkbox"> Mam ukończone 18 lat</label>
       <div style="height:12px"></div>
       <button id="codeBtn" class="full">Wejdź</button>
       <div id="codeErr" class="err"></div>
@@ -123,10 +122,7 @@
         <div id="prodList"></div>
       </div>
       <div class="card">
-        <h2>Twoje dane</h2>
-        <label for="cName">Imię lub ksywka *</label>
-        <input id="cName" maxlength="60" autocomplete="nickname">
-        <label for="cMsg">Wiadomość (opcjonalnie)</label>
+        <label for="cMsg" style="margin-top:0">Wiadomość (opcjonalnie)</label>
         <textarea id="cMsg" maxlength="500"></textarea>
         <div id="orderErr" class="err"></div>
       </div>
@@ -194,7 +190,7 @@
     <div id="tCodes" class="hide">
       <div class="card">
         <h2>Nowy kod</h2>
-        <label for="kLabel">Dla kogo (notatka, widzisz tylko ty)</label>
+        <label for="kLabel">Imię osoby (pokaże się przy jej zamówieniu)</label>
         <input id="kLabel" maxlength="60" placeholder="np. Marek">
         <label for="kTime">Ważny przez</label>
         <div class="row">
@@ -292,7 +288,7 @@
   </section>
 
   <footer id="foot">
-    Vape · wersja 1.1 · 09.12.2026
+    Vape · wersja 1.2 · 09.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink">Logowanie</a></div>
   </footer>
 </div>
@@ -357,13 +353,12 @@ let code = null, canOrder = false, products = [], cart = {};
 
 async function enterCode(c, silent) {
   $('codeErr').textContent = '';
-  if (!silent && !$('age18').checked) { $('codeErr').textContent = 'Strona jest tylko dla osób pełnoletnich.'; return; }
   $('codeBtn').disabled = true;
   try {
     const r = await rpc('mag_code_login', { p_code: c });
     code = r.code; canOrder = r.can_order;
     store.set('vape-code', code);
-    $('codeInfo').innerHTML = `Kod <b>${esc(code)}</b> · ważny do ${fmt(r.expires_at)}`;
+    $('codeInfo').innerHTML = `${r.name ? 'Cześć, <b>' + esc(r.name) + '</b> · ' : 'Kod <b>' + esc(code) + '</b> · '}ważny do ${fmt(r.expires_at)}`;
     await loadShop();
     show('vShop');
   } catch (e) {
@@ -413,15 +408,12 @@ function chg(id, d) {
 
 async function placeOrder() {
   $('orderErr').textContent = '';
-  const name = $('cName').value.trim();
-  if (!name) { $('orderErr').textContent = 'Wpisz imię lub ksywkę.'; $('cName').focus(); return; }
   const items = Object.entries(cart).map(([id, qty]) => ({ id: +id, qty }));
   if (!items.length) return;
   $('orderBtn').disabled = true;
   try {
-    await rpc('mag_place_order', { p_code: code, p_name: name, p_message: $('cMsg').value, p_items: items });
+    await rpc('mag_place_order', { p_code: code, p_name: '', p_message: $('cMsg').value, p_items: items });
     cart = {}; $('cMsg').value = '';
-    store.set('vape-name', name);
     const r = await rpc('mag_code_login', { p_code: code });
     canOrder = r.can_order;
     await loadShop();
@@ -570,6 +562,7 @@ async function genCode() {
   $('kErr').textContent = '';
   const h = $('kTime').value === 'custom' ? parseFloat($('kCustom').value) : parseFloat($('kTime').value);
   if (!h || h <= 0) { $('kErr').textContent = 'Podaj liczbę godzin.'; return; }
+  if (!$('kLabel').value.trim()) { $('kErr').textContent = 'Wpisz imię osoby.'; $('kLabel').focus(); return; }
   $('kGen').disabled = true;
   try {
     const r = await rpc('mag_admin_create_code', { p_hours: h, p_label: $('kLabel').value, p_one_time: $('kOnce').checked });
@@ -760,7 +753,7 @@ async function demoRpc(fn, a) {
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
   switch (fn) {
-    case 'mag_code_login': return { code:c.code, expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
+    case 'mag_code_login': return { code:c.code, name:c.label, expires_at:c.expires_at, can_order: !(c.one_time && c.used_at) };
     case 'mag_products': return dSort(D.products.filter(p => p.active)).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, items:o.items }));
     case 'mag_place_order': {
@@ -768,7 +761,7 @@ async function demoRpc(fn, a) {
       const items = a.p_items.map(i => { const p = D.products.find(x => x.id === i.id);
         if (i.qty > p.stock - dReserved(p.id)) fail('Za mało sztuk: ' + p.flavor);
         return { product_id:p.id, name:p.name, flavor:p.flavor, qty:i.qty }; });
-      D.orders.push({ id:++D.seq, code_id:c.id, customer_name:a.p_name, message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
+      D.orders.push({ id:++D.seq, code_id:c.id, customer_name:c.label || ('Kod ' + c.code), message:a.p_message||'', status:'pending', created_at:new Date().toISOString(), decided_at:null, items });
       c.used_at = new Date().toISOString(); return { order_id:D.seq };
     }
     case 'mag_admin_check': return true;
@@ -856,10 +849,9 @@ window.addEventListener('hashchange', () => location.reload());
 
 (function init() {
   if (DEMO) $('demoBar').classList.remove('hide');
-  $('cName').value = store.get('vape-name') || '';
   if (location.hash === '#admin' || location.hash === '#operator') return panelStart();
   const q = new URLSearchParams(location.search).get('kod');
-  if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; show('vCode'); $('codeErr').textContent = 'Potwierdź wiek i naciśnij „Wejdź”.'; return; }
+  if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; return enterCode(q); }
   const saved = store.get('vape-code');
   if (saved) return enterCode(saved, true);
   show('vCode');
