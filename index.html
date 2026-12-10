@@ -338,7 +338,7 @@
     <div id="tWish" class="hide">
       <div class="card">
         <h2>💜 Lista życzeń</h2>
-        <p class="mut" style="margin:0">Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.</p>
+        <p class="mut" style="margin:0" id="wNote">Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.</p>
       </div>
       <div id="wList"></div>
     </div>
@@ -421,7 +421,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.3 · 10.12.2026
+    Vape · wersja 7.4 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1660,23 +1660,25 @@ function updateDelivBadge() {
 /* --- lista życzeń (właściciel) --- */
 let wishAdmin = null;
 async function loadWishes() {
-  try { wishAdmin = await rpc('mag_admin_wishes'); renderWishes(); }
+  try { wishAdmin = await api('mag_admin_wishes'); renderWishes(); }
   catch (e) { $('wList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function renderWishes() {
   const w = wishAdmin;
+  $('wNote').textContent = role === 'op' ? 'Smaki, o które proszą klienci z magazynu PL. Czyścić listę może tylko właściciel.'
+    : 'Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.';
   $('wList').innerHTML = `
     <div class="card"><h2>Najbardziej chciane smaki</h2>
       ${w.products.length ? w.products.map(p => `<div class="item">
         <div class="info"><div class="name">${fl(p.flavor, 0, p.name)} <span class="mut" style="font-weight:400">${esc(p.name)}</span></div>
           <div class="mut">${p.who.map(esc).join(', ')} · na stanie: ${p.stock}</div></div>
         <b style="white-space:nowrap">💜 ${p.cnt}</b>
-        <button class="ghost sm" style="flex:0" title="Wyczyść życzenia tego smaku" onclick="clearWish(${p.id}, null)">✕</button></div>`).join('')
+        ${role === 'op' ? '' : `<button class="ghost sm" style="flex:0" title="Wyczyść życzenia tego smaku" onclick="clearWish(${p.id}, null)">✕</button>`}</div>`).join('')
         : '<p class="mut">Na razie nikt nic nie zaznaczył.</p>'}
     </div>
     <div class="card"><h2>Inne życzenia (wpisane)</h2>
       ${w.texts.length ? w.texts.map(t => `<div class="log"><div class="grow">${esc(t.text)}<br><span class="mut">${esc(t.who)} · ${fmt(t.at)}</span></div>
-        <button class="ghost sm" style="flex:0" onclick="clearWish(null, ${t.id})">✕</button></div>`).join('') : '<p class="mut">Brak.</p>'}
+        ${role === 'op' ? '' : `<button class="ghost sm" style="flex:0" onclick="clearWish(null, ${t.id})">✕</button>`}</div>`).join('') : '<p class="mut">Brak.</p>'}
     </div>`;
 }
 async function clearWish(pid, tid) {
@@ -1882,7 +1884,7 @@ function buildMenu(isOwner, username) {
     <div class="menu hide" id="menu">
       <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
       <button data-act="customers">🧑 Klienci</button>
-      ${isOwner ? '<button data-act="wish">💜 Lista życzeń</button>' : ''}
+      <button data-act="wish">💜 Lista życzeń</button>
       ${isOwner ? '<button data-act="stats">📊 Statystyki</button>' : ''}
       ${isOwner ? '<button data-act="deliveries">🚚 Dostawy <span id="delivCnt" class="cnt hide" style="background:var(--ok)"></span></button>' : ''}
       <button data-act="add">➕ Dodaj produkt</button>
@@ -2091,6 +2093,7 @@ async function demoRpc(fn, a) {
       }
       return { rows: rows.filter(r => !a.p_days || new Date(r.at) > new Date(now - a.p_days * 864e5)), stock: fl.map(p => ({ p: p.id, m: p.name, f: p.flavor, s: p.stock })) };
     }
+    case 'mag_op_wishes':
     case 'mag_admin_wishes': return { mode: 'on',
       products: [{ id: 3, name: 'Vapen Flow 40000', flavor: 'Love 66', stock: 0, cnt: 3, who: ['Ania z bloku', 'Kuba z siłowni', 'Zosia'] }, { id: 7, name: 'HiFancy Dream 45K', flavor: 'Lemon Lime', stock: 0, cnt: 1, who: ['Test'] }],
       texts: [{ id: 1, text: 'Mango Ice od innej firmy', who: 'Ania z bloku', at: new Date().toISOString() }] };
