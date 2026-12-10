@@ -65,7 +65,8 @@
   .fico{margin-right:6px;white-space:nowrap}
   .fpic{position:relative;display:inline-block;width:44px;height:44px;vertical-align:middle;margin:-8px 10px -8px 0}
   .fpic .fdev{width:100%;height:100%;object-fit:contain}
-  .fpic .fdev.vf{transform:rotate(20deg) scale(1.1)}
+  /* Vapen Flow: zdjęcie ma epet z przodu i z tyłu – zostawiamy tylko przód (lewy), na środku, pod skosem jak HiFancy */
+  .fpic .fdev.vf{clip-path:inset(0 50% 0 0);transform-origin:35% 50%;transform:translateX(15%) rotate(20deg) scale(1.35)}
   .fpic svg.fdev{display:block}
   .name > .fpic{position:absolute;left:4px;top:50%;margin:-22px 0 0 0}
   .info:has(.name > .fpic){position:relative;padding-left:60px;min-height:44px;display:flex;flex-direction:column;justify-content:center}
@@ -420,7 +421,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.4 · 10.12.2026
+    Vape · wersja 6.5 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
