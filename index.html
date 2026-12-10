@@ -62,6 +62,8 @@
   h3+.item,.item:first-child{border-top:0}
   .item .info{flex:1;min-width:0}
   .item .name{font-weight:600}
+  .fico{margin-right:6px;white-space:nowrap}
+  .fdesc{font-weight:400;color:var(--mut);font-size:13px}
   .stepper{display:flex;align-items:center;gap:6px}
   .stepper button{width:36px;height:36px;padding:0;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:20px;line-height:1}
   .stepper .q{min-width:26px;text-align:center;font-weight:700}
@@ -400,7 +402,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.7 · 10.12.2026
+    Vape · wersja 5.8 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -422,6 +424,37 @@ const SUPABASE_KEY = 'sb_publishable_Bw3c4X_DEsGBLRelUu56kA_eEAWaGvN';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Ikonki smaków (wg składników) + opis po polsku / angielsku dla niejasnych nazw
+const FLAVOR_INFO = {
+  'watermelon ice': ['🍉🧊'], 'lemon lime': ['🍋🍋‍🟩', 'cytryna, limonka'], 'cola ice': ['🥤🧊', 'cola z lodem'],
+  'peach mango watermelon': ['🍑🥭🍉', 'brzoskwinia, mango, arbuz'], 'strawberry banana': ['🍓🍌', 'truskawka, banan'],
+  'juicy peach ice': ['🍑🧊', 'soczysta brzoskwinia z lodem'], 'peach ice': ['🍑🧊', 'brzoskwinia z lodem'],
+  'summer dream': ['🍇🍊🍋⚡', 'winogrono, pomarańcza, cytryna, energetyk', 'grape, orange, lemon, energy drink'],
+  'love 66': ['🍉🍈🌿', 'arbuz, melon miodowy, marakuja, mięta', 'watermelon, honeydew, passion fruit, mint'],
+  'blue razz ice': ['🫐🧊', 'niebieska malina – cukierkowa, z lodem', 'blue raspberry candy, iced'],
+  'strawberry ice': ['🍓🧊', 'truskawka z lodem'],
+  'black dragon ice': ['🫐🐉🍓🧊', 'jeżyna, smoczy owoc, truskawka, z lodem', 'blackberry, dragon fruit, strawberry, iced'],
+  'blue ranch burst': ['🍇🫐🍏', 'winogrono, borówka, jabłko', 'grape, blueberry, apple'],
+  'cherry pomegranate cranberry': ['🍒🍎🔴', 'wiśnia, granat, żurawina'],
+  'jager red energy': ['🌿🔴⚡', 'ziołowy likier w stylu Jägermeistera + energetyk (bez alkoholu)', 'herbal liqueur style + energy drink'],
+  'sangria': ['🍷🍊', 'jak sangria: czerwone winogrono i cytrusy (bez alkoholu)', 'red grape and citrus, like sangria'],
+  'miami mint': ['🌿❄️', 'mocna, chłodna mięta', 'cool mint'],
+  'apple peach pear': ['🍏🍑🍐', 'jabłko, brzoskwinia, gruszka'], 'blue rasp lemonade': ['🫐🍋', 'lemoniada z niebieskiej maliny', 'blue raspberry lemonade'],
+  'blueberry ice': ['🫐🧊', 'borówka z lodem'], 'blueberry pomegranate': ['🫐🔴', 'borówka, granat'],
+  'cherry bomb': ['🍒💥', 'intensywna wiśnia', 'intense cherry'], 'grape ice': ['🍇🧊', 'winogrono z lodem'],
+  'kiwi watermelon': ['🥝🍉', 'kiwi, arbuz'], 'mamba': ['🐍'], 'white mamba': ['🐍🤍'], 'mango peach': ['🥭🍑', 'mango, brzoskwinia'],
+  'mint melon': ['🌿🍈', 'mięta, melon'], 'mixed berries': ['🫐🍓🍇', 'mieszanka owoców leśnych'],
+  'monster mango': ['🥭⚡', 'mango w stylu energetyka', 'mango energy drink style'], 'passion fruit guava': ['🌺🍐', 'marakuja, gujawa'],
+  'pink lemonade': ['🍋🩷', 'różowa lemoniada (cytryna + czerwone owoce)', 'lemon with red berries'], 'pomegranate lemon': ['🔴🍋', 'granat, cytryna'],
+  'sex on the beach': ['🍑🍊🍹', 'jak drink: brzoskwinia, pomarańcza, żurawina (bez alkoholu)', 'like the cocktail: peach, orange, cranberry'],
+  'strawberry kiwi': ['🍓🥝', 'truskawka, kiwi'], 'strawberry vanilla coke': ['🍓🍦🥤', 'truskawka, wanilia, cola'],
+  'tropical fruit ice': ['🍍🥭🧊', 'owoce tropikalne z lodem'], 'watermelon bubble gum': ['🍉🫧', 'arbuz, guma balonowa', 'watermelon bubble gum'],
+  'watermelon coconut': ['🍉🥥', 'arbuz, kokos'],
+};
+const fInfo = f => FLAVOR_INFO[String(f || '').trim().toLowerCase().replace(/\s+/g, ' ')] || null;
+const fIco = f => { const i = fInfo(f); return i ? `<span class="fico">${i[0]}</span>` : ''; };
+const fDesc = (f, cust) => { const i = fInfo(f), d = i && (cust && lang === 'en' ? i[2] : i[1]); return d ? ` <span class="fdesc">(${esc(d)})</span>` : ''; };
+const fl = (f, cust) => fIco(f) + esc(f) + fDesc(f, cust);   // cust = strona klienta (opis po angielsku przy EN)
 const fmt = d => new Date(d).toLocaleString('pl-PL', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
 const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
@@ -590,7 +623,7 @@ function renderWishlist() {
       <button class="ghost sm" style="flex:0" onclick="$('wishBox').classList.add('hide')">Gotowe</button></div>
     <p class="mut">Tych smaków teraz nie mamy. Zaznacz, które chciałbyś – to nie jest zamówienie, tylko podpowiedź dla nas.</p>
     ${wishData.products.length ? groupBy(wishData.products, p => `<div class="item">
-        <div class="info"><div class="name">${esc(p.flavor || p.name)}</div></div>
+        <div class="info"><div class="name">${p.flavor ? fl(p.flavor, 1) : esc(p.name)}</div></div>
         <button class="${mine.has(p.id) ? '' : 'ghost'} sm" style="flex:0;white-space:nowrap" onclick="toggleWish(${p.id}, ${!mine.has(p.id)})">${mine.has(p.id) ? '💜 Chcę' : '🤍 Chcę'}</button></div>`)
       : '<p class="mut">Wszystko jest teraz na stanie 🙂</p>'}
     <h3>Coś innego?</h3>
@@ -633,7 +666,7 @@ async function loadShop() {
     <div class="order">
       <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
       <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
-      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
+      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + fIco(i.flavor) + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
     </div>`).join('')}${wishOn ? `<button class="ghost sm" onclick="openWishlist()" style="margin-right:6px">💜 Lista życzeń</button>` : ''}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
       <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
@@ -656,7 +689,7 @@ async function loadShop() {
 function renderProducts() {
   $('prodList').innerHTML = products.length ? groupBy(products, p => `
     <div class="item">
-      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+      <div class="info"><div class="name">${p.flavor ? fl(p.flavor, 1) : esc(p.name)}</div>
         <div class="mut">${t('inStock')}: ${p.available}</div></div>
       <div class="stepper">
         <button onclick="chg(${p.id},-1)" aria-label="mniej">−</button>
@@ -877,7 +910,7 @@ function renderOrders() {
     <div class="order" style="${o.status === 'pending' || o.status === 'approved' ? '' : 'opacity:.72'}${o.status === 'approved' ? ';border-color:#1f5a3a' : ''}">
       <div class="row"><b class="grow">${esc(o.customer_name)}${nickTag(o.customer_nick, o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
-      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>
+      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + fIco(i.flavor) + esc(i.flavor) : ''} × <b>${i.qty}</b>
         ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
       ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
@@ -1269,7 +1302,7 @@ function prodRow(p, owner) {
     </div>`;
   return `
     <div class="item prod ${p.stock === 0 ? 'zero' : ''}" data-id="${p.id}" style="${p.active === false ? 'opacity:.4' : ''}">
-      <div class="info"><div class="name">${esc(p.flavor || p.name)}</div>
+      <div class="info"><div class="name">${p.flavor ? fl(p.flavor) : esc(p.name)}</div>
         <div class="mut">${[p.reserved ? 'zarezerw. ' + p.reserved : '', p.active === false ? 'ukryty' : ''].filter(Boolean).join(' · ')}</div></div>
       <div class="stepper">
         <button onclick="prodAdj(${p.id},-1)" aria-label="wydaj">−</button>
@@ -1447,7 +1480,7 @@ async function loadDeliveries() {
   catch (e) { $('dList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; return; }
   renderDeliveries();
 }
-const lineHtml = (l, r) => `<div class="item"><div class="info"><div class="name">${esc(l.flavor)}</div>
+const lineHtml = (l, r) => `<div class="item"><div class="info"><div class="name">${fl(l.flavor)}</div>
   <div class="mut">${l.avail <= 0 ? 'brak na stanie' : 'zostało ' + l.avail + ' szt.'}${l.other ? ` · jest w ${esc(l.other.name)}: ${l.other.avail} szt.` : ''}</div></div>
   <b style="white-space:nowrap">${l.boxes} × ${r.box} <span class="mut" style="font-weight:400">= ${l.boxes * r.box} szt.</span></b></div>`;
 function renderDeliveries() {
@@ -1487,7 +1520,7 @@ function renderDeliveries() {
         <div class="row"><h2 class="grow" style="margin:0;color:#5fb4ff">🚚 W drodze</h2><span class="badge b-completed" style="flex:0">${d.pieces} szt.</span></div>
         <h3>${esc(m.name)}</h3>
         <div class="mut" style="margin-bottom:6px">Zamówione ${fmt(d.created_at)}</div>
-        ${(d.items || []).map(i => `<div class="log"><div class="grow">${esc(i.flavor)}</div><b>${i.qty} szt.</b></div>`).join('')}
+        ${(d.items || []).map(i => `<div class="log"><div class="grow">${fIco(i.flavor)}${esc(i.flavor)}</div><b>${i.qty} szt.</b></div>`).join('')}
         <div class="row" style="margin-top:10px">
           <button class="ghost" style="flex:0" onclick="supplyCancel(${d.id})">Anuluj</button>
           <button class="ok" onclick="supplyReceive(${d.id})">📦 Dostawa przyszła – dodaj na stan</button>
@@ -1567,7 +1600,7 @@ function renderWishes() {
   $('wList').innerHTML = `
     <div class="card"><h2>Najbardziej chciane smaki</h2>
       ${w.products.length ? w.products.map(p => `<div class="item">
-        <div class="info"><div class="name">${esc(p.flavor)} <span class="mut" style="font-weight:400">${esc(p.name)}</span></div>
+        <div class="info"><div class="name">${fl(p.flavor)} <span class="mut" style="font-weight:400">${esc(p.name)}</span></div>
           <div class="mut">${p.who.map(esc).join(', ')} · na stanie: ${p.stock}</div></div>
         <b style="white-space:nowrap">💜 ${p.cnt}</b>
         <button class="ghost sm" style="flex:0" title="Wyczyść życzenia tego smaku" onclick="clearWish(${p.id}, null)">✕</button></div>`).join('')
@@ -1729,11 +1762,11 @@ function renderCustomerDetail() {
     <label for="cuNote">Notatka (tylko dla nas)</label><textarea id="cuNote" maxlength="500" style="min-height:60px">${esc(k.note)}</textarea>
     <div class="row" style="margin-top:8px"><button class="ok" onclick="saveCustomer(${k.id})">Zapisz</button>
       <button class="ghost" onclick="newCodeFor(${k.id})">🔑 Nowy kod dla klienta</button></div>
-    ${d.top.length ? `<h3>Najczęściej bierze</h3>${d.top.map(t => `<div class="item"><div class="info"><div class="name">${esc(t.flavor)}</div><div class="mut">${esc(t.name)}</div></div><b>${t.qty} szt.</b></div>`).join('')}` : ''}
+    ${d.top.length ? `<h3>Najczęściej bierze</h3>${d.top.map(t => `<div class="item"><div class="info"><div class="name">${fl(t.flavor)}</div><div class="mut">${esc(t.name)}</div></div><b>${t.qty} szt.</b></div>`).join('')}` : ''}
     <h3>Zamówienia</h3>
     ${d.orders.length ? d.orders.map(o => `<div class="order" style="${o.status === 'pending' ? '' : 'opacity:.8'}">
         <div class="row"><b class="grow">#${o.id} · ${fmt(o.created_at)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
-        <ul>${(o.items || []).map(i => `<li>${esc(i.flavor || i.name)} <span class="mut">(${esc(i.name)})</span> × <b>${i.qty}</b></li>`).join('')}</ul>
+        <ul>${(o.items || []).map(i => `<li>${fIco(i.flavor)}${esc(i.flavor || i.name)} <span class="mut">(${esc(i.name)})</span> × <b>${i.qty}</b></li>`).join('')}</ul>
         ${o.decided_by ? `<div class="mut">obsłużył: ${esc(o.decided_by)}</div>` : ''}</div>`).join('') : '<p class="mut">Jeszcze nic nie zamówił.</p>'}
     <h3>Kody</h3>
     ${d.codes.map(c => `<div class="log"><span style="font-family:ui-monospace,Menlo,monospace">${esc(c.code)}</span>
