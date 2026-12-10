@@ -396,7 +396,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.5 · 10.12.2026
+    Vape · wersja 5.6 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -431,6 +431,7 @@ const T = {
   pl: { enterCode:'Wpisz kod dostępu', codeValid:'Kod jest ważny tylko przez określony czas.', enter:'Wejdź', exit:'Wyjdź',
         available:'Dostępne', pickupQ:'Kiedy mniej więcej odbiór? (nieobowiązkowe)', pickupPh:'np. jutro po 16, w sobotę rano',
         selected:'szt. wybranych', send:'Wyślij zamówienie', saving:'zapisuję…', saved:'✓ wybór zapisany',
+        usedTitle:'Ten kod został już wykorzystany', usedBody:'Zamówienie z tego kodu zostało już przyjęte albo anulowane. Jeśli chcesz zamówić coś jeszcze, poproś o nowy kod.',
         lateTitle:'Niestety, ktoś był szybszy 😕', lateBody:'W międzyczasie część produktów się wyprzedała:',
         lateGone:'już nie ma', lateLeft:'zostało tylko {n} (chciałeś {w})', lateFix:'Poprawiliśmy Twój wybór. Sprawdź go i wyślij zamówienie jeszcze raz.',
         lateEmpty:'Nic z Twojego wyboru nie zostało na stanie. Wybierz coś innego.', ok:'OK',
@@ -440,6 +441,7 @@ const T = {
   en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
         available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
         selected:'selected', send:'Send order', saving:'saving…', saved:'✓ selection saved',
+        usedTitle:'This code has already been used', usedBody:'An order from this code has already been placed or cancelled. If you want to order more, please ask for a new code.',
         lateTitle:'Sorry, someone was faster 😕', lateBody:'Some products sold out in the meantime:',
         lateGone:'sold out', lateLeft:'only {n} left (you wanted {w})', lateFix:'We have updated your selection. Please check it and send the order again.',
         lateEmpty:'Nothing from your selection is in stock any more. Please choose something else.', ok:'OK',
@@ -632,6 +634,7 @@ async function loadShop() {
       <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
   $('shopBlock').classList.toggle('hide', !canOrder);
+  if (!canOrder && !orders.length) $('myOrders').innerHTML = `<div class="card"><h2>${t('usedTitle')}</h2><p class="mut" style="margin:0">${t('usedBody')}</p></div>`;
   if (!canOrder) { $('cartBar').classList.add('hide'); return; }
   products = await rpc('mag_products', { p_code: code });
   if (!cartLoaded) {
