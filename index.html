@@ -21,7 +21,11 @@
   }
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:none}
+  html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none;overflow-x:hidden;max-width:100%}
+  body{position:relative}
+  .wrap{overflow-x:hidden}
+  .card,.order,.item,.info{min-width:0}
+  .info .name,.info .mut{overflow-wrap:anywhere}
   button{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
   .wrap{max-width:720px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 14px 90px}
   header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 18px}
@@ -396,7 +400,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.6 · 10.12.2026
+    Vape · wersja 5.7 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1033,10 +1037,16 @@ async function loadCodes() {
       return `<div class="item" style="flex-wrap:wrap">
         <div class="info" style="flex:1 1 100%"><div class="row" style="gap:8px"><div class="name grow" style="font-family:ui-monospace,Menlo,monospace;letter-spacing:2px">${whTag(c.warehouse)}${esc(c.code)}</div><span class="badge ${st[1]}" style="flex:0">${st[0]}</span></div>
           <div class="mut">${c.label ? '<b style="color:var(--txt)">' + esc(c.label) + '</b>' + nickTag(c.nick, c.label) + ' · ' : ''}do ${fmt(c.expires_at)}${c.one_time ? ' · jednorazowy' : ''} · zamówień: ${c.orders}${c.created_by ? ' · wygenerował: ' + esc(c.created_by) : ''}</div></div>
-        <div class="row" style="flex:1 1 100%;gap:6px;justify-content:flex-end">
-          ${active ? `<button class="ghost sm" style="flex:0;white-space:nowrap" title="Gotowa wiadomość do wysłania klientowi" onclick="msgForCode(${c.id})">✉️ Wyślij klientowi</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button><button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
+        ${reactId === c.id ? `<div class="row" style="flex:1 1 100%;gap:6px;flex-wrap:wrap">
+          <select id="reactH" style="flex:1 1 140px">${REACT_OPTS}</select>
+          <button class="ghost sm" style="flex:0" onclick="reactId=null;loadCodes()">Wróć</button>
+          <button class="ok sm" style="flex:0;white-space:nowrap" onclick="reactivate(${c.id})">⏱ ${active ? 'Przedłuż' : 'Reaktywuj'}</button></div>`
+        : `<div class="row" style="flex:1 1 100%;gap:6px;justify-content:flex-end;flex-wrap:wrap">
+          ${active ? `<button class="ghost sm" style="flex:0;white-space:nowrap" title="Gotowa wiadomość do wysłania klientowi" onclick="msgForCode(${c.id})">✉️ Wyślij</button><button class="ghost sm" style="flex:0" onclick="copy('${c.code}', this)">Kopiuj</button>` : ''}
+          <button class="ghost sm" style="flex:0;white-space:nowrap" title="${active ? 'Przedłuż kod' : 'Reaktywuj kod na ileś czasu'}" onclick="reactId=${c.id};loadCodes()">⏱ ${active ? 'Przedłuż' : 'Reaktywuj'}</button>
+          ${active ? `<button class="ghost sm" style="flex:0" onclick="revoke(${c.id})">Unieważnij</button>` : ''}
           <button class="ghost sm" style="flex:0" title="Usuń kod" onclick="deleteCodes([${c.id}])">🗑</button>
-        </div>
+        </div>`}
       </div>`;
     }).join('') : '<p class="mut">Nie ma jeszcze kodów.</p>';
   } catch (e) { $('codeList').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
@@ -1091,7 +1101,15 @@ function msgForCode(id) {
   $('kOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-let inactiveCodes = [];
+let inactiveCodes = [], reactId = null;
+const REACT_OPTS = [[0.5,'30 minut'],[1,'1 godzinę'],[2,'2 godziny'],[6,'6 godzin'],[12,'12 godzin'],[24,'24 godziny']]
+  .map(([h, l]) => `<option value="${h}"${h === 2 ? ' selected' : ''}>od teraz na ${l}</option>`).join('');
+async function reactivate(id) {
+  const h = parseFloat($('reactH').value);
+  try { await api('mag_admin_reactivate_code', { p_id: id, p_hours: h }); reactId = null; }
+  catch (e) { alertSafe(e.message); }
+  loadCodes();
+}
 async function deleteCodes(ids, bulk) {
   if (!ids.length) return;
   if (!confirmSafe(bulk ? `Usunąć ${ids.length} nieaktywnych kodów? Zamówienia z nich zostaną.` : 'Usunąć ten kod? Osoba z tym kodem straci dostęp, a jej zamówienia zostaną.')) return;
@@ -1857,7 +1875,7 @@ const dSort = l => l.slice().sort((a,b) => a.name.localeCompare(b.name) || a.fla
 async function demoRpc(fn, a) {
   await new Promise(r => setTimeout(r, 120));
   const who = fn.startsWith('mag_op_') ? 'ola' : 'właściciel';
-  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes|customers|customer|save_customer|complete_order)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
+  if (/^mag_op_(orders|decide_order|create_code|codes|revoke_code|edit_order|reopen_order|delete_order|delete_codes|customers|customer|save_customer|complete_order|reactivate_code)$/.test(fn)) fn = fn.replace('mag_op_', 'mag_admin_');
   const fail = m => { throw new Error(m); };
   const c = a.p_code !== undefined ? dCode(a.p_code) : null;
   if (a.p_code !== undefined && !c) fail('Kod jest nieprawidłowy albo wygasł.');
@@ -1951,6 +1969,8 @@ async function demoRpc(fn, a) {
       D.codes = D.codes.filter(k => !(a.p_ids.includes(k.id) && (who !== 'ola' || k.warehouse === 'PL')));
       return before - D.codes.length;
     }
+    case 'mag_admin_reactivate_code': { const k = D.codes.find(x => x.id === a.p_id);
+      Object.assign(k, { expires_at: new Date(Date.now() + a.p_hours * 36e5).toISOString(), revoked: false, used_at: null }); return k; }
     case 'mag_admin_revoke_code': D.codes.find(k => k.id === a.p_id).revoked = true; return null;
     case 'mag_admin_products': return dSort(D.products).map(p => ({ ...p, reserved:dReserved(p.id) }));
     case 'mag_admin_save_product': {
