@@ -147,6 +147,8 @@
         <button class="ghost sm" style="flex:0" id="logoutCode" data-i18n="exit">Wyjdź</button>
       </div>
     </div>
+    <div id="wishPrompt" class="card hide" style="border-color:#4a3270;background:#221a33"></div>
+    <div id="wishBox" class="card hide"></div>
     <div id="myOrders"></div>
     <div id="shopBlock">
       <div id="lateBox" class="card hide" style="border-color:#5a4520;background:#2a2112"></div>
@@ -302,6 +304,21 @@
       </div>
     </div>
 
+    <div id="tWish" class="hide">
+      <div class="card">
+        <h2>💜 Lista życzeń</h2>
+        <div class="seg" id="wMode" style="margin-bottom:8px">
+          <button data-m="test">🧪 Test (tylko link testowy)</button><button data-m="on">✅ Dla wszystkich klientów</button>
+        </div>
+        <p class="mut" id="wModeNote" style="margin:0"></p>
+        <div id="wTestBox" style="margin-top:10px">
+          <label for="wCode">Link testowy do aktywnego kodu</label>
+          <div class="row"><select id="wCode"></select><button class="ghost" style="flex:0;white-space:nowrap" id="wCopy">Kopiuj link</button></div>
+        </div>
+      </div>
+      <div id="wList"></div>
+    </div>
+
     <div id="tStats" class="hide">
       <div class="seg" id="sPeriod" style="margin-bottom:14px">
         <button data-d="7">7 dni</button><button data-d="30" class="on">30 dni</button><button data-d="90">90 dni</button><button data-d="0">Wszystko</button>
@@ -379,7 +396,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.3 · 10.12.2026
+    Vape · wersja 5.4 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -539,6 +556,54 @@ async function enterCode(c, silent) {
 }
 
 let codeInfo = null;
+/* ----- lista życzeń (test: tylko z linkiem ...&test=1, dopóki właściciel jej nie włączy) ----- */
+let wishOn = false, wishData = null;
+const wishTest = () => store.get('vape-test') === '1';
+async function showWishPrompt() {
+  try { wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); } catch (e) { return; }
+  wishOn = !!wishData.enabled;
+  if (!wishOn) return;
+  $('wishPrompt').innerHTML = `<h2 style="margin-bottom:6px">💜 Dziękujemy za zamówienie!</h2>
+    <p style="margin:0 0 12px">Brakuje Ci jakiegoś smaku? Zajrzyj na listę życzeń i zaznacz, co chciałbyś, żebyśmy mieli – weźmiemy to pod uwagę przy zamawianiu towaru.</p>
+    <div class="row"><button class="ghost" onclick="$('wishPrompt').classList.add('hide')">Nie, dziękuję</button>
+      <button onclick="openWishlist()">Przejdź do listy życzeń</button></div>`;
+  $('wishPrompt').classList.remove('hide');
+  loadShop();
+}
+async function openWishlist() {
+  $('wishPrompt').classList.add('hide');
+  try { wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); } catch (e) { return alertSafe(e.message); }
+  if (!wishData.enabled) return;
+  renderWishlist();
+  $('wishBox').classList.remove('hide');
+  $('wishBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderWishlist() {
+  const mine = new Set(wishData.mine || []);
+  $('wishBox').innerHTML = `<div class="row"><h2 class="grow" style="margin:0">💜 Lista życzeń</h2>
+      <button class="ghost sm" style="flex:0" onclick="$('wishBox').classList.add('hide')">Gotowe</button></div>
+    <p class="mut">Tych smaków teraz nie mamy. Zaznacz, które chciałbyś – to nie jest zamówienie, tylko podpowiedź dla nas.</p>
+    ${wishData.products.length ? groupBy(wishData.products, p => `<div class="item">
+        <div class="info"><div class="name">${esc(p.flavor || p.name)}</div></div>
+        <button class="${mine.has(p.id) ? '' : 'ghost'} sm" style="flex:0;white-space:nowrap" onclick="toggleWish(${p.id}, ${!mine.has(p.id)})">${mine.has(p.id) ? '💜 Chcę' : '🤍 Chcę'}</button></div>`)
+      : '<p class="mut">Wszystko jest teraz na stanie 🙂</p>'}
+    <h3>Coś innego?</h3>
+    <div class="row"><input id="wishTxt" maxlength="120" placeholder="np. inny smak albo inna firma"><button style="flex:0" onclick="addWishText()">Dodaj</button></div>
+    ${(wishData.texts || []).map(w => `<div class="log"><div class="grow">${esc(w.text)}</div><button class="ghost sm" style="flex:0" onclick="delWishText(${w.id})">✕</button></div>`).join('')}`;
+}
+async function toggleWish(id, on) {
+  try { await rpc('mag_wish_toggle', { p_code: code, p_test: wishTest(), p_product_id: id, p_on: on }); wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); renderWishlist(); }
+  catch (e) { alertSafe(e.message); }
+}
+async function addWishText() {
+  const v = $('wishTxt').value.trim(); if (!v) return;
+  try { await rpc('mag_wish_text', { p_code: code, p_test: wishTest(), p_text: v, p_delete_id: null }); wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); renderWishlist(); }
+  catch (e) { alertSafe(e.message); }
+}
+async function delWishText(id) {
+  try { await rpc('mag_wish_text', { p_code: code, p_test: wishTest(), p_text: null, p_delete_id: id }); wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); renderWishlist(); }
+  catch (e) { alertSafe(e.message); }
+}
 // odświeżenie statusu u klienta – kręcące się kółko i ✓, żeby było widać, że coś się dzieje
 async function refreshStatus() {
   const b = $('statusBtn'); if (!b || b.disabled) return;
@@ -557,12 +622,13 @@ function renderCodeInfo() {
 }
 async function loadShop() {
   const orders = await rpc('mag_my_orders', { p_code: code });
+  if (orders.length) { try { wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); wishOn = !!wishData.enabled; } catch (e) { wishOn = false; } }
   $('myOrders').innerHTML = orders.length ? `<div class="card"><h2>${t('yourOrders')}</h2>${orders.map(o => `
     <div class="order">
       <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
       <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
       <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
-    </div>`).join('')}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
+    </div>`).join('')}${wishOn ? `<button class="ghost sm" onclick="openWishlist()" style="margin-right:6px">💜 Lista życzeń</button>` : ''}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
       <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
   $('shopBlock').classList.toggle('hide', !canOrder);
@@ -663,6 +729,7 @@ async function placeOrder() {
     await loadShop();
     $('cartBar').classList.toggle('hide', !canOrder);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    showWishPrompt();
   } catch (e) {
     // ktoś wykupił dosłownie w tej samej chwili – pokaż to samo czytelne okienko
     if (/^Za mało sztuk|^Produkt nie jest już dostępny/.test(e.message)) {
@@ -765,7 +832,7 @@ function tab(t) {
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   editing = null; prodEditId = null; unfreezeOrder();
   const panel = t === 'stock' && role === 'op' ? 'tOpStock' : (t === 'accounts' || t === 'history') ? 'tAdmin' : 't' + t[0].toUpperCase() + t.slice(1);
-  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries','tStats'].forEach(x => $(x).classList.toggle('hide', x !== panel));
+  ['tOrders','tCodes','tStock','tAdmin','tOpStock','tCustomers','tDeliveries','tStats','tWish'].forEach(x => $(x).classList.toggle('hide', x !== panel));
   curTab = t;
   $('accCard').classList.toggle('hide', t !== 'accounts');
   $('logCard').classList.toggle('hide', t !== 'history');
@@ -778,6 +845,7 @@ function tab(t) {
   if (t === 'customers') { custDetail = null; loadCustomers(); }
   if (t === 'deliveries') loadDeliveries();
   if (t === 'stats') loadStats();
+  if (t === 'wish') loadWishes();
   if (t === 'codes') loadCustomerSelect();
 }
 
@@ -1459,6 +1527,47 @@ function updateDelivBadge() {
   el.textContent = n; el.classList.toggle('hide', !n);
 }
 
+/* --- lista życzeń (właściciel) --- */
+let wishAdmin = null;
+async function loadWishes() {
+  try { [wishAdmin, codesCache] = await Promise.all([rpc('mag_admin_wishes'), api('mag_admin_codes')]); renderWishes(); }
+  catch (e) { $('wList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+function renderWishes() {
+  const w = wishAdmin;
+  document.querySelectorAll('#wMode button').forEach(b => b.classList.toggle('on', b.dataset.m === w.mode));
+  $('wModeNote').textContent = w.mode === 'on'
+    ? 'Każdy klient po wysłaniu zamówienia dostaje propozycję przejścia do listy życzeń.'
+    : 'Klienci jej nie widzą. Działa tylko po wejściu z linku testowego (z dopiskiem &test=1).';
+  $('wTestBox').classList.toggle('hide', w.mode === 'on');
+  const active = codesCache.filter(c => !c.revoked && new Date(c.expires_at) > new Date());
+  $('wCode').innerHTML = active.length ? active.map(c => `<option value="${esc(c.code)}">${esc(c.code)} – ${esc(c.label)}${c.used_at ? ' (wykorzystany)' : ''}</option>`).join('')
+    : '<option value="">Brak aktywnych kodów – wygeneruj kod</option>';
+  $('wList').innerHTML = `
+    <div class="card"><h2>Najbardziej chciane smaki</h2>
+      ${w.products.length ? w.products.map(p => `<div class="item">
+        <div class="info"><div class="name">${esc(p.flavor)} <span class="mut" style="font-weight:400">${esc(p.name)}</span></div>
+          <div class="mut">${p.who.map(esc).join(', ')} · na stanie: ${p.stock}</div></div>
+        <b style="white-space:nowrap">💜 ${p.cnt}</b>
+        <button class="ghost sm" style="flex:0" title="Wyczyść życzenia tego smaku" onclick="clearWish(${p.id}, null)">✕</button></div>`).join('')
+        : '<p class="mut">Na razie nikt nic nie zaznaczył.</p>'}
+    </div>
+    <div class="card"><h2>Inne życzenia (wpisane)</h2>
+      ${w.texts.length ? w.texts.map(t => `<div class="log"><div class="grow">${esc(t.text)}<br><span class="mut">${esc(t.who)} · ${fmt(t.at)}</span></div>
+        <button class="ghost sm" style="flex:0" onclick="clearWish(null, ${t.id})">✕</button></div>`).join('') : '<p class="mut">Brak.</p>'}
+    </div>`;
+}
+async function setWishMode(m) {
+  if (m === 'on' && !confirmSafe('Włączyć listę życzeń dla wszystkich klientów?')) return;
+  try { await rpc('mag_admin_wish_mode', { p_mode: m }); } catch (e) { alertSafe(e.message); }
+  loadWishes();
+}
+async function clearWish(pid, tid) {
+  if (!confirmSafe('Usunąć te życzenia?')) return;
+  try { await rpc('mag_admin_wish_clear', { p_product_id: pid, p_text_id: tid }); } catch (e) { alertSafe(e.message); }
+  loadWishes();
+}
+
 /* --- statystyki (tylko właściciel) --- */
 let statDays = parseInt(store.get('vape-sdays') || '30', 10), statData = null;
 async function loadStats() {
@@ -1640,6 +1749,7 @@ async function refreshNow() {
   if (curTab === 'history') jobs.push(loadLog());
   if (curTab === 'deliveries') jobs.push(loadDeliveries());
   if (curTab === 'stats') jobs.push(loadStats());
+  if (curTab === 'wish') jobs.push(loadWishes());
   if (curTab === 'accounts') jobs.push(loadAccounts());
   await Promise.allSettled(jobs);
   await new Promise(r => setTimeout(r, 300));
@@ -1655,6 +1765,7 @@ function buildMenu(isOwner, username) {
     <div class="menu hide" id="menu">
       <div class="mut" style="padding:6px 10px 8px;border-bottom:1px solid var(--line);margin-bottom:4px">${isOwner ? 'Właściciel' : 'Operator: <b id="menuUser" style="color:var(--txt)">' + esc(username) + '</b>'}</div>
       <button data-act="customers">🧑 Klienci</button>
+      ${isOwner ? '<button data-act="wish">💜 Lista życzeń</button>' : ''}
       ${isOwner ? '<button data-act="stats">📊 Statystyki</button>' : ''}
       ${isOwner ? '<button data-act="deliveries">🚚 Dostawy <span id="delivCnt" class="cnt hide" style="background:var(--ok)"></span></button>' : ''}
       <button data-act="add">➕ Dodaj produkt</button>
@@ -1676,6 +1787,7 @@ function menuAct(a) {
   else if (a === 'customers') tab('customers');
   else if (a === 'deliveries') tab('deliveries');
   else if (a === 'stats') tab('stats');
+  else if (a === 'wish') tab('wish');
   else if (a === 'history') tab('history');
   else if (a === 'rename') renameOp();
   else if (a === 'logout') logout();
@@ -1751,6 +1863,13 @@ async function demoRpc(fn, a) {
     case 'mag_products': return dSort(D.products.filter(p => p.active && p.warehouse === (c.warehouse || 'NO'))).map(p => ({ id:p.id, name:p.name, flavor:p.flavor, available:Math.max(0, p.stock - dReserved(p.id)) })).filter(p => p.available > 0);
     case 'mag_cart_get': return (D.carts || {})[c.code] || { items: [], pickup: '' };
     case 'mag_cart_save': { if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.'); D.carts = D.carts || {}; D.carts[c.code] = { items: a.p_items, pickup: a.p_pickup }; return { ok: true }; }
+    case 'mag_wish_info': {
+      D.wishes = D.wishes || { mine: [], texts: [] };
+      if (!a.p_test) return { enabled: false };
+      return { enabled: true, products: dSort(D.products.filter(p => p.stock - dReserved(p.id) <= 0)).map(p => ({ id: p.id, name: p.name, flavor: p.flavor })), mine: D.wishes.mine, texts: D.wishes.texts };
+    }
+    case 'mag_wish_toggle': { D.wishes.mine = D.wishes.mine.filter(x => x !== a.p_product_id); if (a.p_on) D.wishes.mine.push(a.p_product_id); return null; }
+    case 'mag_wish_text': { if (a.p_delete_id) D.wishes.texts = D.wishes.texts.filter(t => t.id !== a.p_delete_id); else D.wishes.texts.push({ id: ++D.seq, text: a.p_text }); return null; }
     case 'mag_my_orders': return D.orders.filter(o => o.code_id === c.id).map(o => ({ id:o.id, status:o.status, created_at:o.created_at, pickup:o.pickup, items:o.items }));
     case 'mag_place_order': {
       if (c.one_time && c.used_at) fail('Ten kod został już wykorzystany.');
@@ -1853,6 +1972,11 @@ async function demoRpc(fn, a) {
       }
       return { rows: rows.filter(r => !a.p_days || new Date(r.at) > new Date(now - a.p_days * 864e5)), stock: fl.map(p => ({ p: p.id, m: p.name, f: p.flavor, s: p.stock })) };
     }
+    case 'mag_admin_wishes': return { mode: D.wishMode || 'test',
+      products: [{ id: 3, name: 'Vapen Flow 40000', flavor: 'Love 66', stock: 0, cnt: 3, who: ['Ania z bloku', 'Kuba z siłowni', 'Zosia'] }, { id: 7, name: 'HiFancy Dream 45K', flavor: 'Lemon Lime', stock: 0, cnt: 1, who: ['Test'] }],
+      texts: [{ id: 1, text: 'Mango Ice od innej firmy', who: 'Ania z bloku', at: new Date().toISOString() }] };
+    case 'mag_admin_wish_mode': D.wishMode = a.p_mode; return null;
+    case 'mag_admin_wish_clear': return null;
     case 'mag_admin_supply_list': return (D.supply || []).slice().reverse();
     case 'mag_admin_supply_create': { D.supply = D.supply || []; const items = a.p_items.map(i => ({ ...i, flavor: D.products.find(p => p.id === i.product_id).flavor }));
       D.supply.push({ id: ++D.seq, model: a.p_model, items, pieces: items.reduce((x, i) => x + i.qty, 0), status: 'ordered', created_at: new Date().toISOString() }); return D.seq; }
@@ -1899,7 +2023,7 @@ async function demoRpc(fn, a) {
 /* ================== START ================== */
 $('codeBtn').onclick = () => enterCode($('codeIn').value);
 $('codeIn').onkeydown = e => { if (e.key === 'Enter') enterCode($('codeIn').value); };
-$('logoutCode').onclick = () => { if (cartTimer) saveCartNow(); store.del('vape-code'); code = null; codeInfo = null; cart = {}; cartLoaded = false; $('codeIn').value = ''; langAllowed = LANG_ENABLED; lang = LANG_ENABLED ? (store.get('vape-lang') || detectLang()) : 'pl'; applyLang(); show('vCode'); };
+$('logoutCode').onclick = () => { if (cartTimer) saveCartNow(); store.del('vape-test'); $('wishBox').classList.add('hide'); $('wishPrompt').classList.add('hide'); store.del('vape-code'); code = null; codeInfo = null; cart = {}; cartLoaded = false; $('codeIn').value = ''; langAllowed = LANG_ENABLED; lang = LANG_ENABLED ? (store.get('vape-lang') || detectLang()) : 'pl'; applyLang(); show('vCode'); };
 $('orderBtn').onclick = placeOrder;
 $('cPickup').oninput = saveCartSoon;
 document.querySelectorAll('#authSeg button').forEach(b => b.onclick = () => authMode(b.dataset.m));
@@ -1914,6 +2038,8 @@ $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kCust').onchange = custSelChanged;
+document.querySelectorAll('#wMode button').forEach(b => b.onclick = () => setWishMode(b.dataset.m));
+$('wCopy').onclick = e => { const c = $('wCode').value; if (c) copy(codeLink(c) + '&test=1', e.target); };
 document.querySelectorAll('#sPeriod button').forEach(b => b.onclick = () => { statDays = +b.dataset.d; store.set('vape-sdays', String(statDays)); loadStats(); });
 document.querySelectorAll('#dWhSeg button').forEach(b => b.onclick = () => { delivWh = b.dataset.wh; store.set('vape-dwh', delivWh); renderDeliveries(); });
 [['dLow', 'vape-dlow'], ['dMin', 'vape-dtarget2'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
@@ -1950,6 +2076,7 @@ window.addEventListener('hashchange', () => location.reload());
   if (LANG_ENABLED && (urlLang === 'pl' || urlLang === 'en')) { lang = urlLang; store.set('vape-lang', urlLang); }
   applyLang();
   const q = new URLSearchParams(location.search).get('kod');
+  if (new URLSearchParams(location.search).get('test') === '1') store.set('vape-test', '1');
   if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; return enterCode(q); }
   const saved = store.get('vape-code');
   if (saved) return enterCode(saved, true);
