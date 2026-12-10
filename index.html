@@ -118,8 +118,8 @@
   .seg{display:flex;gap:4px;margin-bottom:6px}
   .seg button{flex:1;background:var(--card2);color:var(--mut);border:1px solid var(--line)}
   .seg button.on{color:var(--txt);border-color:var(--acc)}
-  #whSeg button,#kWhSeg button{white-space:nowrap;font-size:14px;padding:10px 6px}
-  #whSeg .badge,#kWhSeg .badge{font-size:11px;padding:1px 6px}
+  #whSeg button,#kWhSeg button,#opWhSeg button{white-space:nowrap;font-size:14px;padding:10px 6px}
+  #whSeg .badge,#kWhSeg .badge,#opWhSeg .badge{font-size:11px;padding:1px 6px}
   .log{font-size:13px;padding:7px 0;border-top:1px solid var(--line);display:flex;gap:10px}
   .log:first-child{border-top:0}
   .plus{color:var(--ok);font-weight:700;min-width:38px} .minus{color:var(--bad);font-weight:700;min-width:38px}
@@ -414,6 +414,7 @@
       <button id="oAdd" class="full">Dodaj</button>
       <div id="oErr" class="err"></div>
     </div>
+    <div class="seg" id="opWhSeg" style="margin-bottom:14px"><button class="on" data-wh="PL">🇵🇱 Polska</button></div>
     <div class="card">
       <h2 id="opTitle">Stany</h2>
       <div class="row" style="margin-bottom:8px">
@@ -427,7 +428,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.9 · 10.12.2026
+    Vape · wersja 7.0 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1354,7 +1355,9 @@ async function renameOp() {
   } catch (e) { alertSafe(e.message); }
 }
 function renderOp() {
-  $('opTitle').innerHTML = `Stan magazynu <span class="badge" style="margin-left:6px">${opAll.reduce((a, p) => a + p.stock, 0)} szt.</span>`;
+  const tot = whTotal(opAll.map(p => ({ ...p, warehouse: p.warehouse || 'PL' })), 'PL');   // operator widzi tylko magazyn PL
+  $('opTitle').innerHTML = `Stan magazynu <span class="badge" style="margin-left:6px">${tot} szt.</span>`;
+  $('opWhSeg').innerHTML = `<button class="on" data-wh="PL">${WH_FLAG.PL} ${WH_NAME.PL} <span class="badge" style="margin-left:4px">${tot} szt.</span></button>`;
   renderProdList($('opList'), sortList(opAll.filter(p => match(p, $('opSearch').value))), false);
 }
 
