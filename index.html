@@ -402,7 +402,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.8 · 10.12.2026
+    Vape · wersja 5.9 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -426,19 +426,24 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Ikonki smaków (wg składników) + opis po polsku / angielsku dla niejasnych nazw
 const FLAVOR_INFO = {
-  'watermelon ice': ['🍉🧊'], 'lemon lime': ['🍋🍋‍🟩', 'cytryna, limonka'], 'cola ice': ['🥤🧊', 'cola z lodem'],
-  'peach mango watermelon': ['🍑🥭🍉', 'brzoskwinia, mango, arbuz'], 'strawberry banana': ['🍓🍌', 'truskawka, banan'],
-  'juicy peach ice': ['🍑🧊', 'soczysta brzoskwinia z lodem'], 'peach ice': ['🍑🧊', 'brzoskwinia z lodem'],
-  'summer dream': ['🍇🍊🍋⚡', 'winogrono, pomarańcza, cytryna, energetyk', 'grape, orange, lemon, energy drink'],
-  'love 66': ['🍉🍈🌿', 'arbuz, melon miodowy, marakuja, mięta', 'watermelon, honeydew, passion fruit, mint'],
-  'blue razz ice': ['🫐🧊', 'niebieska malina – cukierkowa, z lodem', 'blue raspberry candy, iced'],
-  'strawberry ice': ['🍓🧊', 'truskawka z lodem'],
-  'black dragon ice': ['🫐🐉🍓🧊', 'jeżyna, smoczy owoc, truskawka, z lodem', 'blackberry, dragon fruit, strawberry, iced'],
+  // HiFancy Dream 45K – opisy i składniki ze stron smaków producenta (hifancyvape.com)
+  'watermelon ice': ['🍉🧊', 'słodki arbuz, chłodzący', 'watermelon, cooling'],
+  'lemon lime': ['🍋🍋‍🟩', 'cytryna, limonka', 'lemon, lime'],
+  'cola ice': ['🥤🧊', 'cola, chłodząca', 'cola, cooling'],
+  'peach mango watermelon': ['🍑🥭🍉', 'brzoskwinia, mango, arbuz', 'peach, mango, watermelon'],
+  'strawberry banana': ['🍓🍌', 'truskawka, banan', 'strawberry, banana'],
+  'juicy peach ice': ['🍑🧊', 'brzoskwinia, chłodząca', 'peach, cooling'],
+  'summer dream': ['🍇🍊🍋⚡', 'winogrono, pomarańcza, cytryna, Red Bull', 'grape, orange, lemon, Red Bull'],
+  'love 66': ['🍉🍈🌺🌿', 'arbuz, melon miodowy, marakuja, mięta', 'watermelon, honeydew, passion fruit, mint'],
+  'blue razz ice': ['🫐🧊', 'słodko-kwaśna niebieska malina, chłodząca', 'blue raspberry, cooling'],
+  'strawberry ice': ['🍓🧊', 'truskawka, chłodząca', 'strawberry, cooling'],
+  'black dragon ice': ['🫐🐉🍓🧊', 'jeżyna, smoczy owoc, truskawka, chłodzący', 'blackberry, dragon fruit, strawberry, cooling'],
   'blue ranch burst': ['🍇🫐🍏', 'winogrono, borówka, jabłko', 'grape, blueberry, apple'],
-  'cherry pomegranate cranberry': ['🍒🍎🔴', 'wiśnia, granat, żurawina'],
-  'jager red energy': ['🌿🔴⚡', 'ziołowy likier w stylu Jägermeistera + energetyk (bez alkoholu)', 'herbal liqueur style + energy drink'],
-  'sangria': ['🍷🍊', 'jak sangria: czerwone winogrono i cytrusy (bez alkoholu)', 'red grape and citrus, like sangria'],
-  'miami mint': ['🌿❄️', 'mocna, chłodna mięta', 'cool mint'],
+  'cherry pomegranate cranberry': ['🍒🔴', 'wiśnia, granat, żurawina', 'cherry, pomegranate, cranberry'],
+  'jager red energy': ['⚡🍊🍋', 'energetyk, pomarańcza, cytryna', 'energy drink, orange, lemon'],
+  'sangria': ['🍇🍑🍓🍊', 'poncz owocowy: winogrono, brzoskwinia, owoce leśne, truskawka, pomarańcza', 'fruit punch: grape, peach, berries, strawberry, orange'],
+  'miami mint': ['🌿❄️', 'czysta, chłodna mięta', 'clean cool mint'],
+  'peach ice': ['🍑🧊', 'brzoskwinia z lodem'],
   'apple peach pear': ['🍏🍑🍐', 'jabłko, brzoskwinia, gruszka'], 'blue rasp lemonade': ['🫐🍋', 'lemoniada z niebieskiej maliny', 'blue raspberry lemonade'],
   'blueberry ice': ['🫐🧊', 'borówka z lodem'], 'blueberry pomegranate': ['🫐🔴', 'borówka, granat'],
   'cherry bomb': ['🍒💥', 'intensywna wiśnia', 'intense cherry'], 'grape ice': ['🍇🧊', 'winogrono z lodem'],
