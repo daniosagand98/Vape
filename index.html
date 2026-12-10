@@ -336,10 +336,7 @@
     </div>
 
     <div id="tWish" class="hide">
-      <div class="card">
-        <h2>💜 Lista życzeń</h2>
-        <p class="mut" style="margin:0" id="wNote">Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.</p>
-      </div>
+      <h2 style="text-align:center;margin:4px 0 14px">💜 Lista życzeń</h2>
       <div id="wList"></div>
     </div>
 
@@ -421,7 +418,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.4 · 10.12.2026
+    Vape · wersja 7.5 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1665,8 +1662,6 @@ async function loadWishes() {
 }
 function renderWishes() {
   const w = wishAdmin;
-  $('wNote').textContent = role === 'op' ? 'Smaki, o które proszą klienci z magazynu PL. Czyścić listę może tylko właściciel.'
-    : 'Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.';
   $('wList').innerHTML = `
     <div class="card"><h2>Najbardziej chciane smaki</h2>
       ${w.products.length ? w.products.map(p => `<div class="item">
