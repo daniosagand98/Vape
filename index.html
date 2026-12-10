@@ -82,6 +82,8 @@
   .fpic .fing{position:absolute;width:20px;height:20px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008)}
   .fpic .fing.a{left:-6px;bottom:-4px}
   .fpic .fing.b{right:-6px;top:-4px}
+  .fpic .fe{display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}
+  ul.oi .oico .fe,li .fpic .fe,.log .fpic .fe{font-size:12px}
   .fdesc{font-weight:400;color:var(--mut);font-size:13px}
   .stepper{display:flex;align-items:center;gap:6px}
   .stepper button{width:36px;height:36px;padding:0;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:20px;line-height:1}
@@ -421,7 +423,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.6 · 10.12.2026
+    Vape · wersja 6.7 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -466,7 +468,7 @@ const FLAVOR_INFO = {
   'apple peach pear': ['🍏🍑🍐', 'jabłko, brzoskwinia, gruszka'], 'blue rasp lemonade': ['🫐🍋', 'lemoniada z niebieskiej maliny', 'blue raspberry lemonade'],
   'blueberry ice': ['🫐🧊', 'borówka z lodem'], 'blueberry pomegranate': ['🫐🔴', 'borówka, granat'],
   'cherry bomb': ['🍒💥', 'intensywna wiśnia', 'intense cherry'], 'grape ice': ['🍇🧊', 'winogrono z lodem'],
-  'kiwi watermelon': ['🥝🍉', 'kiwi, arbuz'], 'mamba': ['🐍'], 'white mamba': ['🐍🤍'], 'mango peach': ['🥭🍑', 'mango, brzoskwinia'],
+  'kiwi watermelon': ['🥝🍉', 'kiwi, arbuz'], 'mamba': ['🐍', 'jak owocowe gumy Mamba: wiśnia, pomarańcza, cytryna', 'like Mamba fruit chews: cherry, orange, lemon'], 'white mamba': ['🐍🤍', 'słodki krem z mango', 'sweet cream and mango'], 'mango peach': ['🥭🍑', 'mango, brzoskwinia'],
   'mint melon': ['🌿🍈', 'mięta, melon'], 'mixed berries': ['🫐🍓🍇', 'mieszanka owoców leśnych'],
   'monster mango': ['🥭⚡', 'mango w stylu energetyka', 'mango energy drink style'], 'passion fruit guava': ['🌺🍐', 'marakuja, gujawa'],
   'pink lemonade': ['🍋🩷', 'różowa lemoniada (cytryna + czerwone owoce)', 'lemon with red berries'], 'pomegranate lemon': ['🔴🍋', 'granat, cytryna'],
@@ -479,22 +481,22 @@ const fInfo = f => FLAVOR_INFO[String(f || '').trim().toLowerCase().replace(/\s+
 // Miniaturki epetów HiFancy ze strony producenta (gdy się nie wczytają – emotki)
 // Zdjęcia epetów HiFancy ze stron smaków producenta (każdy smak w tym samym ujęciu) + owoce wokół
 const HF_MEDIA = 'https://hifancyvape.com/wp-content/plugins/hifancy-showroom/showroom/media/';
-const HF_ING = { 'watermelon-ice': ['watermelon','ice'], 'lemon-lime': ['lemon','lime'], 'cola-ice': ['ice'],
-  'peach-mango-watermelon': ['peach','mango'], 'strawberry-banana': ['strawberry'], 'juicy-peach-ice': ['peach','ice'],
-  'summer-dream': ['orange','grape'], 'love-66': ['watermelon','passion-fruit'], 'blue-razz-ice': ['raspberry','ice'],
+// Dwa składniki przy każdym epecie: nazwa = grafika składnika ze strony HiFancy, emotka = gdy takiej grafiki nie ma
+const ING = { 'watermelon-ice': ['watermelon','ice'], 'lemon-lime': ['lemon','lime'], 'cola-ice': ['🥤','ice'],
+  'peach-mango-watermelon': ['peach','mango'], 'strawberry-banana': ['strawberry','🍌'], 'juicy-peach-ice': ['peach','ice'],
+  'summer-dream': ['grape','orange'], 'love-66': ['watermelon','passion-fruit'], 'blue-razz-ice': ['raspberry','ice'],
   'strawberry-ice': ['strawberry','ice'], 'black-dragon-ice': ['dragon-fruit','strawberry'], 'blue-ranch-burst': ['grape','blueberry'],
-  'cherry-pomegranate-cranberry': ['cherry'], 'jager-red-energy': ['orange','lemon'], 'sangria': ['grape','peach'], 'miami-mint': ['mint'] };
+  'cherry-pomegranate-cranberry': ['cherry','raspberry'], 'jager-red-energy': ['orange','lemon'], 'sangria': ['grape','peach'], 'miami-mint': ['mint','ice'],
+  'apple-peach-pear': ['peach','🍏'], 'blue-rasp-lemonade': ['raspberry','lemon'], 'blueberry-ice': ['blueberry','ice'],
+  'blueberry-pomegranate': ['blueberry','🔴'], 'cherry-bomb': ['cherry','cherry'], 'grape-ice': ['grape','ice'], 'kiwi-watermelon': ['🥝','watermelon'],
+  'mamba': ['cherry','orange'], 'white-mamba': ['mango','🥛'], 'mango-peach': ['mango','peach'], 'mint-melon': ['mint','🍈'],
+  'mixed-berries': ['blueberry','raspberry'], 'monster-mango': ['mango','⚡'], 'passion-fruit-guava': ['passion-fruit','🍐'], 'peach-ice': ['peach','ice'],
+  'pink-lemonade': ['lemon','strawberry'], 'pomegranate-lemon': ['lemon','🔴'], 'sex-on-the-beach': ['peach','orange'], 'strawberry-kiwi': ['strawberry','🥝'],
+  'strawberry-vanilla-coke': ['strawberry','🥤'], 'tropical-fruit-ice': ['mango','ice'], 'watermelon-bubble-gum': ['watermelon','🍬'],
+  'watermelon-coconut': ['watermelon','🥥'], 'fresh-menthol-mojito': ['mint','lime'] };
+const HF_PHOTO = new Set(['watermelon-ice','lemon-lime','cola-ice','peach-mango-watermelon','strawberry-banana','juicy-peach-ice','summer-dream','love-66',
+  'blue-razz-ice','strawberry-ice','black-dragon-ice','blue-ranch-burst','cherry-pomegranate-cranberry','jager-red-energy','sangria','miami-mint']);
 const fSlug = f => String(f || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-// Vapen Flow: owoce wokół epeta (te same grafiki składników co u HiFancy)
-const VF_ING = { 'apple-peach-pear': ['peach'], 'black-dragon-ice': ['dragon-fruit','strawberry'], 'blue-rasp-lemonade': ['raspberry','lemon'],
-  'blueberry-ice': ['blueberry','ice'], 'blueberry-pomegranate': ['blueberry'], 'cherry-bomb': ['cherry'], 'grape-ice': ['grape','ice'],
-  'kiwi-watermelon': ['watermelon'], 'lemon-lime': ['lemon','lime'], 'love-66': ['watermelon','passion-fruit'], 'mango-peach': ['mango','peach'],
-  'miami-mint': ['mint'], 'mint-melon': ['mint'], 'mixed-berries': ['blueberry','raspberry'], 'monster-mango': ['mango'],
-  'passion-fruit-guava': ['passion-fruit'], 'peach-ice': ['peach','ice'], 'pink-lemonade': ['lemon','strawberry'], 'pomegranate-lemon': ['lemon'],
-  'sex-on-the-beach': ['peach','orange'], 'strawberry-banana': ['strawberry'], 'strawberry-kiwi': ['strawberry'], 'strawberry-vanilla-coke': ['strawberry'],
-  'summer-dream': ['orange','grape'], 'tropical-fruit-ice': ['mango','ice'], 'watermelon-bubble-gum': ['watermelon'], 'watermelon-coconut': ['watermelon'],
-  'watermelon-ice': ['watermelon','ice'], 'strawberry-ice': ['strawberry','ice'], 'peach-mango-watermelon': ['peach','mango'],
-  'fresh-menthol-mojito': ['mint','lime'], 'white-mamba': [], 'mamba': [] };
 // Smaki bez zdjęcia u producenta → rysowany epet w kolorach smaku (przykładowy, nie prawdziwe zdjęcie)
 const VF_GEN = { 'white-mamba': ['#f6f7fb', '#8fa3c7'], 'strawberry-ice': ['#ff5577', '#9fe3ff'],
   'peach-mango-watermelon': ['#ffc16b', '#ff4f79'], 'fresh-menthol-mojito': ['#c4ffe6', '#1f9e6a'] };
@@ -508,16 +510,18 @@ const devSvg = (c = ['#c084fc', '#f472b6']) => { const id = 'dg' + (++devN);
     <g transform="rotate(20 50 50)"><rect x="41" y="8" width="18" height="12" rx="5" fill="#222"/>
     <rect x="35" y="16" width="30" height="76" rx="11" fill="url(#${id})"/>
     <rect x="41" y="30" width="18" height="11" rx="3" fill="#111" opacity=".85"/><rect x="38.5" y="22" width="4" height="62" rx="2" fill="#fff" opacity=".35"/></g></svg>`; };
-const ingHtml = list => list.map((g, k) => `<img class="fing ${k ? 'b' : 'a'}" src="${HF_MEDIA}ingredient-${g}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('');
+const ingHtml = list => (list || []).map((g, k) => /^[a-z-]+$/.test(g)
+  ? `<img class="fing ${k ? 'b' : 'a'}" src="${HF_MEDIA}ingredient-${g}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+  : `<span class="fing fe ${k ? 'b' : 'a'}">${g}</span>`).join('');
 const toEmoji = "const w=this.parentNode;w.replaceWith(w.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: w.dataset.e }) : '')";
 const fIco = (f, model) => { const i = fInfo(f), e = i ? i[0] : '', sl = fSlug(f);
-  if (/hifancy/i.test(model || '') && HF_ING[sl])
+  if (/hifancy/i.test(model || '') && HF_PHOTO.has(sl))
     return `<span class="fpic" data-e="${e}"><img class="fdev" src="${HF_MEDIA}detail-hifancy-dream-45000-${sl}.webp" alt="" loading="lazy" referrerpolicy="no-referrer"
-      onerror="${toEmoji}">${ingHtml(HF_ING[sl])}</span>`;
+      onerror="${toEmoji}">${ingHtml(ING[sl])}</span>`;
   if (/vapen/i.test(model || '') && sl) {   // zdjęcia Vapen Flow z vapenlabs.com, pod skosem jak HiFancy, + owoce
     const cp = VF_COPY[sl];   // brak zdjęcia u producenta → zdjęcie podobnego smaku w innych kolorach
     const dev = `<img class="fdev vf" src="https://media.vapenlabs.com/uploads/2026/09/sku-flwo-${cp ? cp[0] : sl}-scaled.png?w=150&q=80&format=webp" alt="" loading="lazy" referrerpolicy="no-referrer"${cp ? ` style="filter:${cp[1]}"` : ''} onerror="this.outerHTML=devSvg(${VF_GEN[sl] ? esc(JSON.stringify(VF_GEN[sl])) : ''})">`;
-    return `<span class="fpic">${dev}${ingHtml(VF_ING[sl] || [])}</span>`;
+    return `<span class="fpic">${dev}${ingHtml(ING[sl])}</span>`;
   }
   return e ? `<span class="fico">${e}</span>` : ''; };
 // Pozycja zamówienia: zdjęcie/ikonka przed całą nazwą, równa kolumna
