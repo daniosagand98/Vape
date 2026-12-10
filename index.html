@@ -338,14 +338,7 @@
     <div id="tWish" class="hide">
       <div class="card">
         <h2>💜 Lista życzeń</h2>
-        <div class="seg" id="wMode" style="margin-bottom:8px">
-          <button data-m="test">🧪 Test (tylko link testowy)</button><button data-m="on">✅ Dla wszystkich klientów</button>
-        </div>
-        <p class="mut" id="wModeNote" style="margin:0"></p>
-        <div id="wTestBox" style="margin-top:10px">
-          <label for="wCode">Link testowy do aktywnego kodu</label>
-          <div class="row"><select id="wCode"></select><button class="ghost" style="flex:0;white-space:nowrap" id="wCopy">Kopiuj link</button></div>
-        </div>
+        <p class="mut" style="margin:0">Włączona dla wszystkich klientów: po wysłaniu zamówienia każdy dostaje propozycję przejścia do listy życzeń i może zaznaczyć brakujące smaki albo wpisać własne.</p>
       </div>
       <div id="wList"></div>
     </div>
@@ -428,7 +421,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.2 · 10.12.2026
+    Vape · wersja 7.3 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -675,9 +668,9 @@ async function enterCode(c, silent) {
 }
 
 let codeInfo = null;
-/* ----- lista życzeń (test: tylko z linkiem ...&test=1, dopóki właściciel jej nie włączy) ----- */
+/* ----- lista życzeń (dla wszystkich klientów) ----- */
 let wishOn = false, wishData = null;
-const wishTest = () => store.get('vape-test') === '1';
+const wishTest = () => false;   // lista życzeń jest włączona dla wszystkich – tryb testowy usunięty
 async function showWishPrompt() {
   try { wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); } catch (e) { return; }
   wishOn = !!wishData.enabled;
@@ -1667,19 +1660,11 @@ function updateDelivBadge() {
 /* --- lista życzeń (właściciel) --- */
 let wishAdmin = null;
 async function loadWishes() {
-  try { [wishAdmin, codesCache] = await Promise.all([rpc('mag_admin_wishes'), api('mag_admin_codes')]); renderWishes(); }
+  try { wishAdmin = await rpc('mag_admin_wishes'); renderWishes(); }
   catch (e) { $('wList').innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
 }
 function renderWishes() {
   const w = wishAdmin;
-  document.querySelectorAll('#wMode button').forEach(b => b.classList.toggle('on', b.dataset.m === w.mode));
-  $('wModeNote').textContent = w.mode === 'on'
-    ? 'Każdy klient po wysłaniu zamówienia dostaje propozycję przejścia do listy życzeń.'
-    : 'Klienci jej nie widzą. Działa tylko po wejściu z linku testowego (z dopiskiem &test=1).';
-  $('wTestBox').classList.toggle('hide', w.mode === 'on');
-  const active = codesCache.filter(c => !c.revoked && new Date(c.expires_at) > new Date());
-  $('wCode').innerHTML = active.length ? active.map(c => `<option value="${esc(c.code)}">${esc(c.code)} – ${esc(c.label)}${c.used_at ? ' (wykorzystany)' : ''}</option>`).join('')
-    : '<option value="">Brak aktywnych kodów – wygeneruj kod</option>';
   $('wList').innerHTML = `
     <div class="card"><h2>Najbardziej chciane smaki</h2>
       ${w.products.length ? w.products.map(p => `<div class="item">
@@ -1693,11 +1678,6 @@ function renderWishes() {
       ${w.texts.length ? w.texts.map(t => `<div class="log"><div class="grow">${esc(t.text)}<br><span class="mut">${esc(t.who)} · ${fmt(t.at)}</span></div>
         <button class="ghost sm" style="flex:0" onclick="clearWish(null, ${t.id})">✕</button></div>`).join('') : '<p class="mut">Brak.</p>'}
     </div>`;
-}
-async function setWishMode(m) {
-  if (m === 'on' && !confirmSafe('Włączyć listę życzeń dla wszystkich klientów?')) return;
-  try { await rpc('mag_admin_wish_mode', { p_mode: m }); } catch (e) { alertSafe(e.message); }
-  loadWishes();
 }
 async function clearWish(pid, tid) {
   if (!confirmSafe('Usunąć te życzenia?')) return;
@@ -2111,7 +2091,7 @@ async function demoRpc(fn, a) {
       }
       return { rows: rows.filter(r => !a.p_days || new Date(r.at) > new Date(now - a.p_days * 864e5)), stock: fl.map(p => ({ p: p.id, m: p.name, f: p.flavor, s: p.stock })) };
     }
-    case 'mag_admin_wishes': return { mode: D.wishMode || 'test',
+    case 'mag_admin_wishes': return { mode: 'on',
       products: [{ id: 3, name: 'Vapen Flow 40000', flavor: 'Love 66', stock: 0, cnt: 3, who: ['Ania z bloku', 'Kuba z siłowni', 'Zosia'] }, { id: 7, name: 'HiFancy Dream 45K', flavor: 'Lemon Lime', stock: 0, cnt: 1, who: ['Test'] }],
       texts: [{ id: 1, text: 'Mango Ice od innej firmy', who: 'Ania z bloku', at: new Date().toISOString() }] };
     case 'mag_admin_wish_mode': D.wishMode = a.p_mode; return null;
@@ -2177,8 +2157,6 @@ $('kGen').onclick = genCode;
 $('delInactive').onclick = () => deleteCodes(inactiveCodes, true);
 $('kMsgBtn').onclick = () => lastCode && showMsg(lastCode, lastCode.hours);
 $('kCust').onchange = custSelChanged;
-document.querySelectorAll('#wMode button').forEach(b => b.onclick = () => setWishMode(b.dataset.m));
-$('wCopy').onclick = e => { const c = $('wCode').value; if (c) copy(codeLink(c) + '&test=1', e.target); };
 document.querySelectorAll('#sPeriod button').forEach(b => b.onclick = () => { statDays = +b.dataset.d; store.set('vape-sdays', String(statDays)); loadStats(); });
 document.querySelectorAll('#dWhSeg button').forEach(b => b.onclick = () => { delivWh = b.dataset.wh; store.set('vape-dwh', delivWh); renderDeliveries(); });
 [['dLow', 'vape-dlow'], ['dMin', 'vape-dtarget2'], ['dBox', 'vape-dbox'], ['dOrder', 'vape-dorder']].forEach(([id, key]) => $(id).onchange = () => {
@@ -2215,7 +2193,6 @@ window.addEventListener('hashchange', () => location.reload());
   if (LANG_ENABLED && (urlLang === 'pl' || urlLang === 'en')) { lang = urlLang; store.set('vape-lang', urlLang); }
   applyLang();
   const q = new URLSearchParams(location.search).get('kod');
-  if (new URLSearchParams(location.search).get('test') === '1') store.set('vape-test', '1');
   if (q) { history.replaceState(null, '', location.pathname); $('codeIn').value = q; return enterCode(q); }
   const saved = store.get('vape-code');
   if (saved) return enterCode(saved, true);
