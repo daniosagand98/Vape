@@ -428,7 +428,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.0 · 10.12.2026
+    Vape · wersja 7.1 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -991,6 +991,7 @@ function renderOrders() {
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
       <ul class="oi">${(o.items||[]).map(i => oItem(i,
         o.status === 'pending' ? ` <span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : '')).join('')}</ul>
+      <div style="margin:2px 0 6px">📦 Razem: <b>${(o.items || []).reduce((a, i) => a + (i.qty || 0), 0)} szt.</b></div>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
       ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
       ${orderActions(o)}
