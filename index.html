@@ -64,6 +64,7 @@
   .item .name{font-weight:600}
   .fico{margin-right:6px;white-space:nowrap}
   .fimg{width:34px;height:34px;object-fit:contain;vertical-align:middle;margin:-6px 8px -6px 0;border-radius:8px}
+  .fimg.tilt{transform:rotate(20deg)}
   .fdesc{font-weight:400;color:var(--mut);font-size:13px}
   .stepper{display:flex;align-items:center;gap:6px}
   .stepper button{width:36px;height:36px;padding:0;border-radius:50%;background:var(--card2);border:1px solid var(--line);color:var(--txt);font-size:20px;line-height:1}
@@ -403,7 +404,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.0 · 10.12.2026
+    Vape · wersja 6.1 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -461,10 +462,12 @@ const fInfo = f => FLAVOR_INFO[String(f || '').trim().toLowerCase().replace(/\s+
 // Miniaturki epetów HiFancy ze strony producenta (gdy się nie wczytają – emotki)
 const HF_IMG = 'https://hifancyvape.com/wp-content/plugins/hifancy-showroom/showroom/media/flavor-hifancy-dream-45000-';
 const HF_FLAVORS = new Set(['watermelon-ice','lemon-lime','cola-ice','peach-mango-watermelon','strawberry-banana','juicy-peach-ice','summer-dream','love-66','blue-razz-ice','strawberry-ice','black-dragon-ice','blue-ranch-burst','cherry-pomegranate-cranberry','jager-red-energy','sangria','miami-mint']);
+// Te zdjęcia producent ma na prosto – obracamy je, żeby wszystkie były pod skosem jak nowsze
+const HF_STRAIGHT = new Set(['watermelon-ice','lemon-lime','cola-ice','peach-mango-watermelon','strawberry-banana','juicy-peach-ice','summer-dream','love-66','blue-razz-ice','strawberry-ice']);
 const fSlug = f => String(f || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fIco = (f, model) => { const i = fInfo(f), e = i ? i[0] : '';
   if (/hifancy/i.test(model || '') && HF_FLAVORS.has(fSlug(f)))
-    return `<img class="fimg" src="${HF_IMG}${fSlug(f)}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" data-e="${e}" onerror="this.replaceWith(this.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: this.dataset.e }) : '')">`;
+    return `<img class="fimg${HF_STRAIGHT.has(fSlug(f)) ? ' tilt' : ''}" src="${HF_IMG}${fSlug(f)}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" data-e="${e}" onerror="this.replaceWith(this.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: this.dataset.e }) : '')">`;
   return e ? `<span class="fico">${e}</span>` : ''; };
 const fDesc = (f, cust) => { const i = fInfo(f), d = i && (cust && lang === 'en' ? i[2] : i[1]); return d ? ` <span class="fdesc">(${esc(d)})</span>` : ''; };
 const fl = (f, cust, model) => fIco(f, model) + esc(f) + fDesc(f, cust);   // cust = strona klienta (opis po angielsku przy EN)
