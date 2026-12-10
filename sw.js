@@ -1,5 +1,5 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-7.5';
+const CACHE = 'vape-7.6';
 const IMG_CACHE = 'vape-img-1';   // zdjęcia epetów – trzymane między wersjami aplikacji
 const IMG_HOSTS = ['hifancyvape.com', 'media.vapenlabs.com'];
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];

@@ -418,7 +418,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.5 · 10.12.2026
+    Vape · wersja 7.6 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -512,10 +512,10 @@ const ingHtml = list => (list || []).map((g, k) => /^[a-z-]+$/.test(g)
   : `<span class="fing fe ${k ? 'b' : 'a'}">${g}</span>`).join('');
 const toEmoji = "const w=this.parentNode;w.replaceWith(w.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: w.dataset.e }) : '')";
 const fIco = (f, model) => { const i = fInfo(f), e = i ? i[0] : '', sl = fSlug(f);
-  if (/hifancy/i.test(model || '') && HF_PHOTO.has(sl))
+  if (/hifancy|dream/i.test(model || '') && HF_PHOTO.has(sl))
     return `<span class="fpic" data-e="${e}"><img class="fdev" src="${HF_MEDIA}detail-hifancy-dream-45000-${sl}.webp" alt="" decoding="async" referrerpolicy="no-referrer"
       onerror="${toEmoji}">${ingHtml(ING[sl])}</span>`;
-  if (/vapen/i.test(model || '') && sl) {   // zdjęcia Vapen Flow z vapenlabs.com, pod skosem jak HiFancy, + owoce
+  if (/vapen|flow/i.test(model || '') && sl) {   // zdjęcia Vapen Flow z vapenlabs.com, pod skosem jak HiFancy, + owoce
     const cp = VF_COPY[sl];   // brak zdjęcia u producenta → zdjęcie podobnego smaku w innych kolorach
     const dev = `<img class="fdev vf" src="https://media.vapenlabs.com/uploads/2026/09/sku-flwo-${cp ? cp[0] : sl}-scaled.png?w=150&q=80&format=webp" alt="" decoding="async" referrerpolicy="no-referrer"${cp ? ` style="filter:${cp[1]}"` : ''} onerror="this.outerHTML=devSvg(${VF_GEN[sl] ? esc(JSON.stringify(VF_GEN[sl])) : ''})">`;
     return `<span class="fpic">${dev}${ingHtml(ING[sl])}</span>`;
@@ -1945,15 +1945,15 @@ document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && ['+'
 /* ================== DEMO (podgląd bez bazy) ================== */
 const D = {
   products: [
-    ['Vapen Flow 40000','Blueberry Ice',4],['Vapen Flow 40000','Watermelon Ice',2],['Vapen Flow 40000','Love 66',0],['Vapen Flow 40000','Miami Mint',6],
-    ['HiFancy Dream 45K','Cola Ice',3,'PL'],['HiFancy Dream 45K','Strawberry Banana',1,'PL'],['HiFancy Dream 45K','Lemon Lime',0,'PL']
+    ['Flow 40K','Blueberry Ice',4],['Flow 40K','Watermelon Ice',2],['Flow 40K','Love 66',0],['Flow 40K','Miami Mint',6],
+    ['Dream 45K','Cola Ice',3,'PL'],['Dream 45K','Strawberry Banana',1,'PL'],['Dream 45K','Lemon Lime',0,'PL']
   ].map((x, i) => ({ id:i+1, name:x[0], flavor:x[1], stock:x[2], active:true, warehouse:'PL' })),
   codes: [{ id:1, code:'DEMO12', label:'Test', warehouse:'PL', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:true, used_at:null, revoked:false, created_at:new Date().toISOString() },
           { id:2, code:'DEMOPL', label:'Ania', warehouse:'PL', created_by:'ola', expires_at:new Date(Date.now()+864e5).toISOString(), one_time:false, used_at:null, revoked:false, created_at:new Date().toISOString() }],
   orders: [{ id:1, code_id:1, code_text:'DEMO12', warehouse:'PL', customer_name:'Kuba', pickup:'jutro po 16', message:'', status:'pending', created_at:new Date(Date.now()-36e5).toISOString(), decided_at:null,
-             items:[{ product_id:4, name:'Vapen Flow 40000', flavor:'Miami Mint', qty:2 }] },
+             items:[{ product_id:4, name:'Flow 40K', flavor:'Miami Mint', qty:2 }] },
            { id:2, code_id:2, code_text:'DEMOPL', warehouse:'PL', customer_name:'Ania', pickup:'sobota', message:'', status:'pending', created_at:new Date(Date.now()-18e5).toISOString(), decided_at:null,
-             items:[{ product_id:5, name:'HiFancy Dream 45K', flavor:'Cola Ice', qty:1 }] }],
+             items:[{ product_id:5, name:'Dream 45K', flavor:'Cola Ice', qty:1 }] }],
   accounts: [{ id:1, username:'marek', role:'pending', created_at:new Date().toISOString() }, { id:2, username:'ola', role:'operator', created_at:new Date(Date.now()-864e5*3).toISOString() }],
   customers: [
     { id:1, name:'Test', nick:'Test', note:'', warehouse:'PL', created_by:'właściciel', created_at:new Date(Date.now()-864e5*2).toISOString() },
@@ -2090,7 +2090,7 @@ async function demoRpc(fn, a) {
     }
     case 'mag_op_wishes':
     case 'mag_admin_wishes': return { mode: 'on',
-      products: [{ id: 3, name: 'Vapen Flow 40000', flavor: 'Love 66', stock: 0, cnt: 3, who: ['Ania z bloku', 'Kuba z siłowni', 'Zosia'] }, { id: 7, name: 'HiFancy Dream 45K', flavor: 'Lemon Lime', stock: 0, cnt: 1, who: ['Test'] }],
+      products: [{ id: 3, name: 'Flow 40K', flavor: 'Love 66', stock: 0, cnt: 3, who: ['Ania z bloku', 'Kuba z siłowni', 'Zosia'] }, { id: 7, name: 'Dream 45K', flavor: 'Lemon Lime', stock: 0, cnt: 1, who: ['Test'] }],
       texts: [{ id: 1, text: 'Mango Ice od innej firmy', who: 'Ania z bloku', at: new Date().toISOString() }] };
     case 'mag_admin_wish_mode': D.wishMode = a.p_mode; return null;
     case 'mag_admin_wish_clear': return null;
@@ -2106,7 +2106,7 @@ async function demoRpc(fn, a) {
         { at:t(5), who:'ola', action:'Edytował zamówienie', details:'#2 · Ania · było: Cola Ice ×2 · jest: Cola Ice ×1', warehouse:'PL' },
         { at:t(9), who:'klient: Ania', action:'Złożył zamówienie', details:'#2 · Cola Ice ×2 · odbiór: sobota', warehouse:'PL' },
         { at:t(14), who:'ola', action:'Wygenerował kod', details:'DEMOPL dla: Ania · ważny do 10.12 01:00', warehouse:'PL' },
-        { at:t(20), who:'ola', action:'Zmienił stan', details:'HiFancy Dream 45K – Cola Ice · stan 1 → 3 (+2)', warehouse:'PL' },
+        { at:t(20), who:'ola', action:'Zmienił stan', details:'Dream 45K – Cola Ice · stan 1 → 3 (+2)', warehouse:'PL' },
         { at:t(31), who:'właściciel', action:'Usunął kod', details:'K7PQ2M (Marek)', warehouse:'PL' },
         { at:t(40), who:'właściciel', action:'Nadał rolę operatora', details:'ola', warehouse:null },
         { at:t(1500), who:'ola', action:'Założył konto', details:'czeka na zatwierdzenie', warehouse:null }];
