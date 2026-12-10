@@ -1,5 +1,7 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-6.7';
+const CACHE = 'vape-6.8';
+const IMG_CACHE = 'vape-img-1';   // zdjęcia epetów – trzymane między wersjami aplikacji
+const IMG_HOSTS = ['hifancyvape.com', 'media.vapenlabs.com'];
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -8,8 +10,8 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
-    const upgraded = keys.some(k => k !== CACHE);          // była starsza wersja aplikacji
-    await Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)));
+    const upgraded = keys.some(k => k !== CACHE && k !== IMG_CACHE);          // była starsza wersja aplikacji
+    await Promise.all(keys.filter(k => k !== CACHE && k !== IMG_CACHE).map(k => caches.delete(k)));
     await self.clients.claim();
     if (upgraded) {                                          // przeładuj otwarte okna, żeby od razu była nowa wersja
       const wins = await self.clients.matchAll({ type: 'window' });
@@ -20,6 +22,13 @@ self.addEventListener('activate', e => {
 // Najpierw sieć (zawsze świeża wersja), z pamięci tylko bez internetu. Zapytania do bazy idą bez zmian.
 self.addEventListener('fetch', e => {
   const r = e.request;
+  if (r.method === 'GET' && IMG_HOSTS.includes(new URL(r.url).hostname)) {   // zdjęcia: najpierw z pamięci telefonu → od razu
+    e.respondWith(caches.open(IMG_CACHE).then(c => c.match(r).then(m => m || fetch(r).then(res => {
+      if (res.ok || res.type === 'opaque') c.put(r, res.clone());
+      return res;
+    }))));
+    return;
+  }
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
   e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => {   // zawsze pytaj serwer o najnowszą wersję
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
