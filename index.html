@@ -69,6 +69,13 @@
   .info:has(.name > .fpic){position:relative;padding-left:60px;min-height:44px;display:flex;flex-direction:column;justify-content:center}
   li .fpic,.log .fpic{width:30px;height:30px;margin:-6px 8px -6px 0}
   li .fpic .fing,.log .fpic .fing{width:14px;height:14px}
+  ul.oi{list-style:none;padding:0;margin:8px 0}
+  ul.oi li{display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.3;min-height:44px;padding:2px 0}
+  ul.oi .oico{flex:0 0 42px;display:flex;justify-content:center;align-items:center}
+  ul.oi .oico .fpic{width:42px;height:42px;margin:0}
+  ul.oi .oico .fing{width:17px;height:17px}
+  ul.oi .oico .fico{margin:0;font-size:15px;letter-spacing:-3px;white-space:nowrap}
+  ul.oi .otx{flex:1;min-width:0}
   .fpic .fing{position:absolute;width:20px;height:20px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008)}
   .fpic .fing.a{left:-6px;bottom:-4px}
   .fpic .fing.b{right:-6px;top:-4px}
@@ -411,7 +418,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.2 · 10.12.2026
+    Vape · wersja 6.3 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -480,7 +487,12 @@ const fIco = (f, model) => { const i = fInfo(f), e = i ? i[0] : '', sl = fSlug(f
     return `<span class="fpic" data-e="${e}"><img class="fdev" src="${HF_MEDIA}detail-hifancy-dream-45000-${sl}.webp" alt="" loading="lazy" referrerpolicy="no-referrer"
       onerror="const w=this.parentNode;w.replaceWith(w.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: w.dataset.e }) : '')">${HF_ING[sl].map((g, k) =>
       `<img class="fing ${k ? 'b' : 'a'}" src="${HF_MEDIA}ingredient-${g}.webp" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</span>`;
+  if (/vapen/i.test(model || '') && sl)   // zdjęcia Vapen Flow ze strony vapenlabs.com (brak zdjęcia → emotki)
+    return `<span class="fpic" data-e="${e}"><img class="fdev" src="https://media.vapenlabs.com/uploads/2026/09/sku-flwo-${sl}-scaled.png?w=150&q=80&format=webp" alt="" loading="lazy" referrerpolicy="no-referrer"
+      onerror="const w=this.parentNode;w.replaceWith(w.dataset.e ? Object.assign(document.createElement('span'), { className: 'fico', textContent: w.dataset.e }) : '')"></span>`;
   return e ? `<span class="fico">${e}</span>` : ''; };
+// Pozycja zamówienia: zdjęcie/ikonka przed całą nazwą, równa kolumna
+const oItem = (i, extra = '') => `<li><span class="oico">${fIco(i.flavor, i.name)}</span><span class="otx">${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b>${extra}</span></li>`;
 const fDesc = (f, cust) => { const i = fInfo(f), d = i && (cust && lang === 'en' ? i[2] : i[1]); return d ? ` <span class="fdesc">(${esc(d)})</span>` : ''; };
 const fl = (f, cust, model) => fIco(f, model) + esc(f) + fDesc(f, cust);   // cust = strona klienta (opis po angielsku przy EN)
 const fmt = d => new Date(d).toLocaleString('pl-PL', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
@@ -694,7 +706,7 @@ async function loadShop() {
     <div class="order">
       <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
       <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
-      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + fIco(i.flavor, i.name) + esc(i.flavor) : ''} × ${i.qty}</li>`).join('')}</ul>
+      <ul class="oi">${(o.items||[]).map(i => oItem(i)).join('')}</ul>
     </div>`).join('')}${wishOn ? `<button class="ghost sm" onclick="openWishlist()" style="margin-right:6px">💜 Lista życzeń</button>` : ''}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
       <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
@@ -938,8 +950,8 @@ function renderOrders() {
     <div class="order" style="${o.status === 'pending' || o.status === 'approved' ? '' : 'opacity:.72'}${o.status === 'approved' ? ';border-color:#1f5a3a' : ''}">
       <div class="row"><b class="grow">${esc(o.customer_name)}${nickTag(o.customer_nick, o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
-      <ul>${(o.items||[]).map(i => `<li>${esc(i.name)}${i.flavor ? ' – ' + fIco(i.flavor, i.name) + esc(i.flavor) : ''} × <b>${i.qty}</b>
-        ${o.status === 'pending' ? `<span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : ''}</li>`).join('')}</ul>
+      <ul class="oi">${(o.items||[]).map(i => oItem(i,
+        o.status === 'pending' ? ` <span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : '')).join('')}</ul>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
       ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
       ${orderActions(o)}
@@ -1794,7 +1806,7 @@ function renderCustomerDetail() {
     <h3>Zamówienia</h3>
     ${d.orders.length ? d.orders.map(o => `<div class="order" style="${o.status === 'pending' ? '' : 'opacity:.8'}">
         <div class="row"><b class="grow">#${o.id} · ${fmt(o.created_at)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
-        <ul>${(o.items || []).map(i => `<li>${fIco(i.flavor, i.name)}${esc(i.flavor || i.name)} <span class="mut">(${esc(i.name)})</span> × <b>${i.qty}</b></li>`).join('')}</ul>
+        <ul class="oi">${(o.items || []).map(i => oItem(i)).join('')}</ul>
         ${o.decided_by ? `<div class="mut">obsłużył: ${esc(o.decided_by)}</div>` : ''}</div>`).join('') : '<p class="mut">Jeszcze nic nie zamówił.</p>'}
     <h3>Kody</h3>
     ${d.codes.map(c => `<div class="log"><span style="font-family:ui-monospace,Menlo,monospace">${esc(c.code)}</span>
