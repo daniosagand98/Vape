@@ -241,7 +241,7 @@
           </select>
           <input id="kCustom" class="hide" type="number" min="0.1" step="0.5" placeholder="godzin">
         </div>
-        <div id="kWhBox" class="hide">
+        <div id="kWhBox">
           <label>Magazyn, który zobaczy klient</label>
           <div class="seg" id="kWhSeg"><button data-wh="PL" class="on">🇵🇱 Polska</button><button data-wh="NO">🇳🇴 Norwegia</button></div>
         </div>
@@ -277,7 +277,7 @@
     </div>
 
     <div id="tStock" class="hide">
-      <div class="seg hide" id="whSeg" style="margin-bottom:14px">
+      <div class="seg" id="whSeg" style="margin-bottom:14px">
         <button data-wh="PL">🇵🇱 Polska</button>
         <button data-wh="NO">🇳🇴 Norwegia</button>
       </div>
@@ -396,7 +396,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 5.4 · 10.12.2026
+    Vape · wersja 5.5 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -457,7 +457,7 @@ const ERR_EN = [
   [/^Brak połączenia.*/, 'No connection to the server. Check your internet and try again.']
 ];
 const detectLang = () => ((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase().startsWith('pl') ? 'pl' : 'en';
-const LANG_ENABLED = false;       // angielski był tylko dla magazynu Norwegia
+const LANG_ENABLED = true;        // angielski tylko dla kodów z magazynu Norwegia
 let lang = LANG_ENABLED ? (store.get('vape-lang') || detectLang()) : 'pl';
 let langAllowed = LANG_ENABLED;   // po wejściu kodem z magazynu PL strona jest zawsze po polsku
 const t = k => (T[lang] || T.pl)[k] ?? T.pl[k];
@@ -1103,15 +1103,15 @@ async function revoke(id) {
 
 let stockAll = [];
 const WH_FLAG = { NO: '🇳🇴', PL: '🇵🇱' };
-const MULTI_WH = false;           // magazyn Norwegia usunięty – wszystko idzie z Polski
+const MULTI_WH = true;            // dwa magazyny: Polska i Norwegia (Dostawy liczone tylko dla Polski)
 const whTag = w => MULTI_WH && role === 'owner' && w ? WH_FLAG[w] + ' ' : '';
 const whFlag = w => MULTI_WH && w ? WH_FLAG[w] : '';
-let stockWh = 'PL', codeWh = 'PL';
+let stockWh = store.get('vape-wh') === 'NO' ? 'NO' : 'PL', codeWh = 'PL';
 const WH_NAME = { NO: 'Norwegia', PL: 'Polska' };
 const whTotal = (list, w) => list.filter(p => p.active !== false && (p.warehouse || 'NO') === w).reduce((a, p) => a + p.stock, 0);
 // liczba sztuk przy fladze magazynu (Magazyn + wybór przy kodzie)
 function whLabels(list) {
-  if ($('stockTotal')) $('stockTotal').textContent = whTotal(list, 'PL') + ' szt.';
+  if ($('stockTotal')) $('stockTotal').textContent = whTotal(list, stockWh) + ' szt.';
   ['whSeg', 'kWhSeg'].forEach(id => document.querySelectorAll('#' + id + ' button').forEach(b => {
     const w = b.dataset.wh;
     b.innerHTML = `${WH_FLAG[w]} ${WH_NAME[w]} <span class="badge" style="margin-left:4px">${whTotal(list, w)} szt.</span>`;
