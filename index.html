@@ -421,7 +421,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 6.5 · 10.12.2026
+    Vape · wersja 6.6 · 10.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -498,6 +498,9 @@ const VF_ING = { 'apple-peach-pear': ['peach'], 'black-dragon-ice': ['dragon-fru
 // Smaki bez zdjęcia u producenta → rysowany epet w kolorach smaku (przykładowy, nie prawdziwe zdjęcie)
 const VF_GEN = { 'white-mamba': ['#f6f7fb', '#8fa3c7'], 'strawberry-ice': ['#ff5577', '#9fe3ff'],
   'peach-mango-watermelon': ['#ffc16b', '#ff4f79'], 'fresh-menthol-mojito': ['#c4ffe6', '#1f9e6a'] };
+// Kopie zdjęć podobnych smaków z przefarbowaniem: [smak, filtr kolorów]
+const VF_COPY = { 'white-mamba': ['mamba', 'grayscale(1) brightness(1.45)'], 'strawberry-ice': ['strawberry-kiwi', 'hue-rotate(-20deg) saturate(1.25)'],
+  'peach-mango-watermelon': ['mango-peach', 'hue-rotate(-25deg) saturate(1.15)'], 'fresh-menthol-mojito': ['miami-mint', 'hue-rotate(25deg) saturate(1.3)'] };
 let devN = 0;
 const devSvg = (c = ['#c084fc', '#f472b6']) => { const id = 'dg' + (++devN);
   return `<svg class="fdev" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
@@ -512,8 +515,8 @@ const fIco = (f, model) => { const i = fInfo(f), e = i ? i[0] : '', sl = fSlug(f
     return `<span class="fpic" data-e="${e}"><img class="fdev" src="${HF_MEDIA}detail-hifancy-dream-45000-${sl}.webp" alt="" loading="lazy" referrerpolicy="no-referrer"
       onerror="${toEmoji}">${ingHtml(HF_ING[sl])}</span>`;
   if (/vapen/i.test(model || '') && sl) {   // zdjęcia Vapen Flow z vapenlabs.com, pod skosem jak HiFancy, + owoce
-    const dev = VF_GEN[sl] ? devSvg(VF_GEN[sl])
-      : `<img class="fdev vf" src="https://media.vapenlabs.com/uploads/2026/09/sku-flwo-${sl}-scaled.png?w=150&q=80&format=webp" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=devSvg()">`;
+    const cp = VF_COPY[sl];   // brak zdjęcia u producenta → zdjęcie podobnego smaku w innych kolorach
+    const dev = `<img class="fdev vf" src="https://media.vapenlabs.com/uploads/2026/09/sku-flwo-${cp ? cp[0] : sl}-scaled.png?w=150&q=80&format=webp" alt="" loading="lazy" referrerpolicy="no-referrer"${cp ? ` style="filter:${cp[1]}"` : ''} onerror="this.outerHTML=devSvg(${VF_GEN[sl] ? esc(JSON.stringify(VF_GEN[sl])) : ''})">`;
     return `<span class="fpic">${dev}${ingHtml(VF_ING[sl] || [])}</span>`;
   }
   return e ? `<span class="fico">${e}</span>` : ''; };
