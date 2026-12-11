@@ -418,7 +418,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.6 · 10.12.2026
+    Vape · wersja 7.7 · 11.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1789,8 +1789,8 @@ function renderCustomers() {
   const list = custAll.filter(k => !q || (k.name + ' ' + k.nick + ' ' + k.note).toLowerCase().includes(q));
   $('custList').innerHTML = list.length ? list.map(k => `
     <div class="item" style="cursor:pointer" onclick="openCustomer(${k.id})">
-      <div class="info"><div class="name">${esc(k.nick || k.name)}</div>
-        <div class="mut">${[k.nick && k.nick !== k.name ? 'widzi imię: ' + esc(k.name) : '', k.last_at ? 'ostatnio ' + fmt(k.last_at) : ''].filter(Boolean).join(' · ')}</div></div>
+      <div class="info"><div class="name" style="font-size:17px">${esc(k.name)}</div>
+        <div class="mut">${[k.nick && k.nick !== k.name ? 'ksywka: ' + esc(k.nick) : '', k.last_at ? 'ostatnio ' + fmt(k.last_at) : ''].filter(Boolean).join(' · ')}</div></div>
       <div style="text-align:right;flex:0 0 auto">
         <div><b>${k.pieces}</b> <span class="mut">szt.</span></div>
         <div class="mut" style="font-size:12px">${k.approved}/${k.orders} zam. · ${k.codes} kod.</div>
@@ -1808,7 +1808,7 @@ function renderCustomerDetail() {
   $('custDetailCard').innerHTML = `
     <div class="row" style="margin-bottom:6px"><button class="ghost sm" style="flex:0;white-space:nowrap" onclick="custDetail=null;loadCustomers()">← Klienci</button>
       <span class="grow"></span>${role === 'owner' ? `<button class="ghost sm" style="flex:0" onclick="deleteCustomer(${k.id})">🗑</button>` : ''}</div>
-    <h2 style="margin-top:6px">${esc(k.nick || k.name)}</h2>
+    <h2 style="margin-top:6px">${esc(k.name)}${k.nick && k.nick !== k.name ? ` <span class="mut" style="font-size:15px;font-weight:400">(${esc(k.nick)})</span>` : ''}</h2>
     <div class="row" style="gap:8px;text-align:center;margin:8px 0 4px">
       <div class="card" style="margin:0;padding:10px"><div style="font-size:20px;font-weight:700">${pieces}</div><div class="mut">sztuk</div></div>
       <div class="card" style="margin:0;padding:10px"><div style="font-size:20px;font-weight:700">${appr.length}<span class="mut" style="font-size:14px">/${d.orders.length}</span></div><div class="mut">zamówień</div></div>
