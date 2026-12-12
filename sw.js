@@ -1,8 +1,8 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-7.7';
+const CACHE = 'vape-7.8';
 const IMG_CACHE = 'vape-img-1';   // zdjęcia epetów – trzymane między wersjami aplikacji
 const IMG_HOSTS = ['hifancyvape.com', 'media.vapenlabs.com'];
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './supabase.js?v=2.120.0'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

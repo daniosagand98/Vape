@@ -17,7 +17,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Vape">
 <meta name="robots" content="noindex, nofollow">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js?v=2.120.0"></script><!-- biblioteka Supabase z repo (nie zależy od CDN) -->
+<script>if (!window.supabase) document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"><\/script>');</script>
 <style>
   :root{
     --bg:#0f1115; --card:#181b22; --card2:#1f232c; --line:#2a2f3a; --txt:#e8eaf0; --mut:#8b93a5;
@@ -418,7 +419,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.7 · 11.12.2026
+    Vape · wersja 7.8 · 12.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -610,7 +611,11 @@ function confirmSafe(m){ try { return confirm(m); } catch(e){ return true; } }
 function alertSafe(m){ try { alert(m); } catch(e){ console.warn(m); } }
 
 let sb = null;
-if (!DEMO) sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'vape-auth' } });
+if (!DEMO) {
+  if (window.supabase) sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, storageKey: 'vape-auth' } });
+  else document.addEventListener('DOMContentLoaded', () => document.querySelector('main, body').insertAdjacentHTML('afterbegin',
+    '<div class="card err" style="margin:16px">Nie udało się wczytać aplikacji (brak połączenia). Sprawdź internet i odśwież stronę.</div>'));
+}
 
 // tylko odczyty ponawiamy automatycznie (zapis mógłby się wykonać dwa razy)
 const READ_ONLY = /^mag_(admin_(orders|codes|products|accounts|activity|stock_log|check)|op_(orders|codes|products)|my_orders|products|code_login)$/;
