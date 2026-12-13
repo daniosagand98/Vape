@@ -419,7 +419,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 7.8 · 12.12.2026
+    Vape · wersja 7.9 · 13.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -1185,10 +1185,10 @@ function codeMessage(c, hours, ml) {
       + `The code is valid for ${enDur(left)} (until ${until}).`
       + (c.one_time ? `\nThe code is single-use – it expires once you send your order.` : '');
   }
-  return `Zrób swoje zamówienie pod tym linkiem:\n${codeLink(c.code, isNO ? 'pl' : '')}\n\n`
-    + `Twój kod dostępu: ${c.code} (wpisze się sam)\n`
-    + `Kod działa przez ${plDur(left)} (do ${fmt(c.expires_at)}).`
-    + (c.one_time ? `\nKod jest jednorazowy – po wysłaniu zamówienia wygaśnie.` : '');
+  const exp = new Date(c.expires_at);   // dziś → sama godzina, inny dzień → data i godzina
+  const until = exp.toDateString() === new Date().toDateString()
+    ? exp.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' }) : fmt(c.expires_at);
+  return `Zrób swoje zamówienie pod tym linkiem:\n${codeLink(c.code, isNO ? 'pl' : '')}\n\nLink ważny do ${until}.`;
 }
 function showMsg(c, hours) {
   $('kOut').classList.remove('hide');
