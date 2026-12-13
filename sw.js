@@ -1,5 +1,5 @@
 // Vape — service worker: działanie jak aplikacja + powiadomienia push
-const CACHE = 'vape-8.0';
+const CACHE = 'vape-8.1';
 const IMG_CACHE = 'vape-img-1';   // zdjęcia epetów – trzymane między wersjami aplikacji
 const IMG_HOSTS = ['hifancyvape.com', 'media.vapenlabs.com'];
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './supabase.js?v=2.120.0'];
@@ -30,7 +30,10 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
-  e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => {   // zawsze pytaj serwer o najnowszą wersję
+  // Strona (nawigacja): dopisujemy znacznik czasu, żeby ominąć ~10-min. pamięć serwerów GitHuba → nowa wersja od razu
+  let req = r;
+  if (r.mode === 'navigate') { const u = new URL(r.url); u.searchParams.set('_', Date.now()); req = new Request(u.href, { credentials: 'same-origin' }); }
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {   // zawsze pytaj serwer o najnowszą wersję
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(r, copy)); }
     return res;
   }).catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('./index.html'))));
