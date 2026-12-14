@@ -425,7 +425,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 8.2 · 14.12.2026
+    Vape · wersja 8.3 · 14.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -551,7 +551,11 @@ const T = {
         lateEmpty:'Nic z Twojego wyboru nie zostało na stanie. Wybierz coś innego.', ok:'OK',
         draftNote:'Twój wybór zapisuje się sam – możesz wejść w link później i coś dodać. Zamówienie dostaniemy dopiero po kliknięciu „Wyślij zamówienie”.', hi:'Cześć', code:'Kod', validTo:'ważny do', yourOrders:'Twoje zamówienia',
         order:'Zamówienie', pickup:'odbiór', refreshStatus:'Odśwież status', inStock:'dostępne', nothing:'Na razie nic nie ma na stanie.',
-        st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_completed:'Zrealizowane', st_rejected:'Anulowane', loc:'pl-PL' },
+        st_pending:'Czeka na zatwierdzenie', st_approved:'Zatwierdzone', st_completed:'Zrealizowane', st_rejected:'Anulowane', loc:'pl-PL',
+        wishThanks:'💜 Dziękujemy za zamówienie!', wishAsk:'Brakuje Ci jakiegoś smaku? Zajrzyj na listę życzeń i zaznacz, co chciałbyś, żebyśmy mieli – weźmiemy to pod uwagę przy zamawianiu towaru.',
+        wishNo:'Nie, dziękuję', wishGo:'Przejdź do listy życzeń', wishTitle:'Lista życzeń', wishDone:'Gotowe',
+        wishNote:'Tych smaków teraz nie mamy. Zaznacz, które chciałbyś – to nie jest zamówienie, tylko podpowiedź dla nas.',
+        wishWant:'Chcę', wishAll:'Wszystko jest teraz na stanie 🙂', wishOther:'Coś innego?', wishPh:'np. inny smak albo inna firma', wishAdd:'Dodaj' },
   en: { enterCode:'Enter your access code', codeValid:'The code is only valid for a limited time.', enter:'Enter', exit:'Exit',
         available:'Available', pickupQ:'Roughly when will you pick it up? (optional)', pickupPh:'e.g. tomorrow after 4 pm, Saturday morning',
         selected:'selected', send:'Send order', saving:'saving…', saved:'✓ selection saved',
@@ -561,7 +565,11 @@ const T = {
         lateEmpty:'Nothing from your selection is in stock any more. Please choose something else.', ok:'OK',
         draftNote:'Your selection is saved automatically – you can open the link again later and add more. We only receive the order after you tap “Send order”.', hi:'Hi', code:'Code', validTo:'valid until', yourOrders:'Your orders',
         order:'Order', pickup:'pickup', refreshStatus:'Refresh status', inStock:'available', nothing:'Nothing in stock right now.',
-        st_pending:'Waiting for approval', st_approved:'Approved', st_completed:'Completed', st_rejected:'Cancelled', loc:'en-GB' }
+        st_pending:'Waiting for approval', st_approved:'Approved', st_completed:'Completed', st_rejected:'Cancelled', loc:'en-GB',
+        wishThanks:'💜 Thank you for your order!', wishAsk:'Missing a flavour? Check the wishlist and mark what you would like us to have – we will take it into account when ordering new stock.',
+        wishNo:'No, thanks', wishGo:'Go to the wishlist', wishTitle:'Wishlist', wishDone:'Done',
+        wishNote:'We don’t have these flavours right now. Mark the ones you would like – this is not an order, just a hint for us.',
+        wishWant:'I want it', wishAll:'Everything is in stock right now 🙂', wishOther:'Something else?', wishPh:'e.g. another flavour or brand', wishAdd:'Add' }
 };
 const ERR_EN = [
   [/^Kod jest nieprawidłowy albo wygasł\.$/, 'This code is invalid or has expired.'],
@@ -592,6 +600,8 @@ function applyLang() {
 function setLang(l) {
   lang = l; store.set('vape-lang', l); applyLang();
   if (!$('vShop').classList.contains('hide')) { renderCodeInfo(); loadShop(); }
+  if (wishData && !$('wishBox').classList.contains('hide')) renderWishlist();
+  if (!$('wishPrompt').classList.contains('hide')) renderWishPrompt();
 }
 const ROLE = { pending:'Czeka', operator:'Operator', blocked:'Zablokowany' };
 const views = ['vCode','vShop','vLogin','vAdmin'];
@@ -683,12 +693,15 @@ async function showWishPrompt() {
   try { wishData = await rpc('mag_wish_info', { p_code: code, p_test: wishTest() }); } catch (e) { return; }
   wishOn = !!wishData.enabled;
   if (!wishOn) return;
-  $('wishPrompt').innerHTML = `<h2 style="margin-bottom:6px">💜 Dziękujemy za zamówienie!</h2>
-    <p style="margin:0 0 12px">Brakuje Ci jakiegoś smaku? Zajrzyj na listę życzeń i zaznacz, co chciałbyś, żebyśmy mieli – weźmiemy to pod uwagę przy zamawianiu towaru.</p>
-    <div class="row"><button class="ghost" onclick="$('wishPrompt').classList.add('hide')">Nie, dziękuję</button>
-      <button onclick="openWishlist()">Przejdź do listy życzeń</button></div>`;
+  renderWishPrompt();
   $('wishPrompt').classList.remove('hide');
   loadShop();
+}
+function renderWishPrompt() {
+  $('wishPrompt').innerHTML = `<h2 style="margin-bottom:6px">${t('wishThanks')}</h2>
+    <p style="margin:0 0 12px">${t('wishAsk')}</p>
+    <div class="row"><button class="ghost" onclick="$('wishPrompt').classList.add('hide')">${t('wishNo')}</button>
+      <button onclick="openWishlist()">${t('wishGo')}</button></div>`;
 }
 async function openWishlist() {
   $('wishPrompt').classList.add('hide');
@@ -700,15 +713,15 @@ async function openWishlist() {
 }
 function renderWishlist() {
   const mine = new Set(wishData.mine || []);
-  $('wishBox').innerHTML = `<div class="row"><h2 class="grow" style="margin:0">💜 Lista życzeń</h2>
-      <button class="ghost sm" style="flex:0" onclick="$('wishBox').classList.add('hide')">Gotowe</button></div>
-    <p class="mut">Tych smaków teraz nie mamy. Zaznacz, które chciałbyś – to nie jest zamówienie, tylko podpowiedź dla nas.</p>
+  $('wishBox').innerHTML = `<div class="row"><h2 class="grow" style="margin:0">💜 ${t('wishTitle')}</h2>
+      <button class="ghost sm" style="flex:0" onclick="$('wishBox').classList.add('hide')">${t('wishDone')}</button></div>
+    <p class="mut">${t('wishNote')}</p>
     ${wishData.products.length ? groupBy(wishData.products, p => `<div class="item">
         <div class="info"><div class="name">${p.flavor ? fl(p.flavor, 1, p.name) : esc(p.name)}</div></div>
-        <button class="${mine.has(p.id) ? '' : 'ghost'} sm" style="flex:0;white-space:nowrap" onclick="toggleWish(${p.id}, ${!mine.has(p.id)})">${mine.has(p.id) ? '💜 Chcę' : '🤍 Chcę'}</button></div>`)
-      : '<p class="mut">Wszystko jest teraz na stanie 🙂</p>'}
-    <h3>Coś innego?</h3>
-    <div class="row"><input id="wishTxt" maxlength="120" placeholder="np. inny smak albo inna firma"><button style="flex:0" onclick="addWishText()">Dodaj</button></div>
+        <button class="${mine.has(p.id) ? '' : 'ghost'} sm" style="flex:0;white-space:nowrap" onclick="toggleWish(${p.id}, ${!mine.has(p.id)})">${(mine.has(p.id) ? '💜 ' : '🤍 ') + t('wishWant')}</button></div>`)
+      : `<p class="mut">${t('wishAll')}</p>`}
+    <h3>${t('wishOther')}</h3>
+    <div class="row"><input id="wishTxt" maxlength="120" placeholder="${t('wishPh')}"><button style="flex:0" onclick="addWishText()">${t('wishAdd')}</button></div>
     ${(wishData.texts || []).map(w => `<div class="log"><div class="grow">${esc(w.text)}</div><button class="ghost sm" style="flex:0" onclick="delWishText(${w.id})">✕</button></div>`).join('')}`;
 }
 async function toggleWish(id, on) {
@@ -748,7 +761,7 @@ async function loadShop() {
       <div class="row"><b class="grow">${t('order')} #${o.id}</b><span class="badge b-${o.status}" style="flex:0">${t('st_' + o.status)}</span></div>
       <div class="mut">${fmtC(o.created_at)}${o.pickup ? ' · ' + t('pickup') + ': ' + esc(o.pickup) : ''}</div>
       <ul class="oi">${(o.items||[]).map(i => oItem(i)).join('')}</ul>
-    </div>`).join('')}${wishOn ? `<button class="ghost sm" onclick="openWishlist()" style="margin-right:6px">💜 Lista życzeń</button>` : ''}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
+    </div>`).join('')}${wishOn ? `<button class="ghost sm" onclick="openWishlist()" style="margin-right:6px">💜 ${t('wishTitle')}</button>` : ''}<button class="ghost sm" id="statusBtn" onclick="refreshStatus()" style="display:inline-flex;align-items:center;gap:8px">
       <span class="spinIco" style="display:inline-block;font-size:16px;line-height:1">⟳</span> ${t('refreshStatus')}</button></div>` : '';
 
   $('shopBlock').classList.toggle('hide', !canOrder);
@@ -1202,11 +1215,11 @@ function codeMessage(c, hours, ml) {
   const left = hours ?? Math.max(0, (new Date(c.expires_at) - Date.now()) / 36e5);
   const isNO = c.warehouse === 'NO';
   if (ml === 'en' && isNO) {
-    const until = new Date(c.expires_at).toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-    return `Place your order using this link:\n${codeLink(c.code, 'en')}\n\n`
-      + `Your access code: ${c.code} (it fills in automatically)\n`
-      + `The code is valid for ${enDur(left)} (until ${until}).`
-      + (c.one_time ? `\nThe code is single-use – it expires once you send your order.` : '');
+    const exp = new Date(c.expires_at);   // dziś → sama godzina, inny dzień → data i godzina
+    const until = exp.toDateString() === new Date().toDateString()
+      ? exp.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+      : exp.toLocaleString('en-GB', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+    return `Place your order using this link:\n${codeLink(c.code, 'en')}\nYour link is active until ${until}.`;
   }
   const exp = new Date(c.expires_at);   // dziś → sama godzina, inny dzień → data i godzina
   const until = exp.toDateString() === new Date().toDateString()
