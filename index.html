@@ -84,6 +84,12 @@
   ul.oi .oico .fing{width:17px;height:17px}
   ul.oi .oico .fico{margin:0;font-size:15px;letter-spacing:-3px;white-space:nowrap}
   ul.oi .otx{flex:1;min-width:0}
+  ul.oi.pack li{cursor:pointer;border-radius:10px;padding:4px 6px;margin:0 -6px;-webkit-tap-highlight-color:transparent}
+  ul.oi.pack li:active{background:var(--card2)}
+  ul.oi.pack .pchk{flex:0 0 26px;height:26px;border:2px solid var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+  ul.oi.pack li.done .pchk{background:var(--ok);border-color:var(--ok)}
+  ul.oi.pack li.done .otx{text-decoration:line-through;color:var(--mut)}
+  ul.oi.pack li.done .oico{opacity:.45}
   .fpic .fing{position:absolute;width:20px;height:20px;object-fit:contain;filter:drop-shadow(0 1px 2px #0008)}
   .fpic .fing.a{left:-6px;bottom:-4px}
   .fpic .fing.b{right:-6px;top:-4px}
@@ -419,7 +425,7 @@
 
 
   <footer id="foot">
-    Vape · wersja 8.1 · 13.12.2026
+    Vape · wersja 8.2 · 14.12.2026
     <div style="margin-top:6px"><a href="#admin" id="adminLink" class="hide">Strona dla klientów</a></div>
   </footer>
 </div>
@@ -985,9 +991,9 @@ function renderOrders() {
     <div class="order" style="${o.status === 'pending' || o.status === 'approved' ? '' : 'opacity:.72'}${o.status === 'approved' ? ';border-color:#1f5a3a' : ''}">
       <div class="row"><b class="grow">${esc(o.customer_name)}${nickTag(o.customer_nick, o.customer_name)}</b><span class="badge b-${o.status}" style="flex:0">${STATUS[o.status]}</span></div>
       <div class="mut">${whTag(o.warehouse)}#${o.id} · ${fmt(o.created_at)}${o.code ? ' · kod ' + esc(o.code) : ''}</div>
-      <ul class="oi">${(o.items||[]).map(i => oItem(i,
-        o.status === 'pending' ? ` <span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : '')).join('')}</ul>
-      <div style="margin:2px 0 6px">📦 Razem: <b>${(o.items || []).reduce((a, i) => a + (i.qty || 0), 0)} szt.</b></div>
+      ${o.status === 'approved' ? packList(o) : `<ul class="oi">${(o.items||[]).map(i => oItem(i,
+        o.status === 'pending' ? ` <span class="mut ${i.stock < i.qty ? 'low' : ''}">(na stanie ${i.stock ?? '?'})</span>` : '')).join('')}</ul>`}
+      <div style="margin:2px 0 6px">📦 Razem: <b>${(o.items || []).reduce((a, i) => a + (i.qty || 0), 0)} szt.</b>${o.status === 'approved' ? packProgress(o) : ''}</div>
       ${o.pickup ? `<div>🕒 Odbiór: <b>${esc(o.pickup)}</b></div>` : ''}
       ${o.message ? `<div class="note">„${esc(o.message)}”</div>` : ''}
       ${orderActions(o)}
@@ -1078,6 +1084,23 @@ async function saveEdit() {
 async function updatePendingCount(n) {
   if (n === null) { try { n = (await api('mag_admin_orders', { p_status: 'pending' })).length; } catch (e) { return; } }
   $('pendCnt').textContent = n; $('pendCnt').classList.toggle('hide', !n);
+}
+// Pakowanie: przy zamówieniu „do wydania” każdą pozycję odhaczasz, gdy jest w paczce (zapis w bazie – widzi to też drugi telefon)
+function packList(o) {
+  return `<ul class="oi pack">${(o.items || []).map(i => `<li class="${i.packed ? 'done' : ''}" onclick="togglePack(${o.id}, ${i.item_id})">
+    <span class="pchk">${i.packed ? '✔' : ''}</span><span class="oico">${fIco(i.flavor, i.name)}</span>
+    <span class="otx">${esc(i.name)}${i.flavor ? ' – ' + esc(i.flavor) : ''} × <b>${i.qty}</b></span></li>`).join('')}</ul>`;
+}
+function packProgress(o) {
+  const it = o.items || [], n = it.filter(i => i.packed).length;
+  return n === it.length && it.length ? ' · <b style="color:var(--ok)">✔ wszystko spakowane</b>' : ` · <span class="mut">spakowane ${n}/${it.length}</span>`;
+}
+async function togglePack(orderId, itemId) {
+  const o = ordersCache.find(x => x.id === orderId), i = o && (o.items || []).find(x => x.item_id === itemId);
+  if (!i) return;
+  i.packed = !i.packed; renderOrders();               // od razu na ekranie
+  try { await api('mag_admin_pack_item', { p_item_id: itemId, p_packed: i.packed }); }
+  catch (e) { i.packed = !i.packed; renderOrders(); alertSafe(e.message); }
 }
 async function decide(id, approve) {
   const ord = ordersCache.find(x => x.id === id);
@@ -2002,7 +2025,10 @@ async function demoRpc(fn, a) {
     case 'mag_admin_orders': return D.orders.filter(o => !a.p_status || o.status === a.p_status)
       .filter(o => who !== 'ola' || o.warehouse === 'PL').slice().reverse().map(o => {
       const k = D.codes.find(x => x.id === o.code_id) || {};
-      return { ...o, customer_nick:(D.customers.find(x => x.id === o.customer_id) || {}).nick, code:o.code_text || k.code, warehouse:o.warehouse || k.warehouse, items:o.items.map(i => ({ ...i, stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+      return { ...o, customer_nick:(D.customers.find(x => x.id === o.customer_id) || {}).nick, code:o.code_text || k.code, warehouse:o.warehouse || k.warehouse, items:o.items.map((i, k) => ({ ...i, item_id: i.item_id || (o.id * 100 + k), stock:D.products.find(p => p.id === i.product_id).stock })) }; });
+    case 'mag_admin_pack_item': case 'mag_op_pack_item': {
+      for (const o of D.orders) (o.items || []).forEach((i, k) => { if ((i.item_id || o.id * 100 + k) === a.p_item_id) { i.item_id = a.p_item_id; i.packed = !!a.p_packed; } });
+      return !!a.p_packed; }
     case 'mag_admin_complete_order': { const o = D.orders.find(x => x.id === a.p_id);
       if (o.status !== 'approved') fail('Najpierw zatwierdź zamówienie.'); o.status = 'completed'; o.completed_at = new Date().toISOString(); o.completed_by = who; return null; }
     case 'mag_admin_decide_order': {
